@@ -48,3 +48,5 @@ supabase/.temp
 coverage/
 test-results/
 playwright-report/
+.vercel
+.env*

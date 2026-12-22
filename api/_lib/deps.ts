@@ -2,6 +2,9 @@
  * Real implementations of the server dependencies (Supabase + ffmpeg).
  */
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import ffmpegStatic from 'ffmpeg-static';
 import { DetectDeps, ShareDeps } from './core';
@@ -15,11 +18,26 @@ const env = (name: string): string => {
 const supabaseUrl = (): string => process.env.SUPABASE_URL ?? env('EXPO_PUBLIC_SUPABASE_URL');
 const publishableKey = (): string => process.env.SUPABASE_PUBLISHABLE_KEY ?? env('EXPO_PUBLIC_SUPABASE_KEY');
 
-/** Run ffmpeg to turn any media bytes into raw mono f32le PCM. */
-function ffmpegToPcm(bytes: Uint8Array, sampleRate: number): Promise<Float32Array> {
+/**
+ * Run ffmpeg to turn any media bytes into raw mono f32le PCM.
+ * The input goes through a temp file, not stdin: phone MP4/MOV files keep their
+ * index (moov atom) at the end, which ffmpeg cannot reach on a non-seekable pipe.
+ */
+async function ffmpegToPcm(bytes: Uint8Array, sampleRate: number): Promise<Float32Array> {
+  const dir = await mkdtemp(join(tmpdir(), 'seam-'));
+  const input = join(dir, 'segment');
+  try {
+    await writeFile(input, bytes);
+    return await runFfmpeg(input, sampleRate);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function runFfmpeg(inputPath: string, sampleRate: number): Promise<Float32Array> {
   const bin = (ffmpegStatic as unknown as string | null) ?? 'ffmpeg';
   return new Promise((resolve, reject) => {
-    const proc = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1']);
+    const proc = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', inputPath, '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1']);
     const chunks: Buffer[] = [];
     let stderr = '';
     proc.stdout.on('data', (c: Buffer) => chunks.push(c));
@@ -37,8 +55,6 @@ function ffmpegToPcm(bytes: Uint8Array, sampleRate: number): Promise<Float32Arra
       new Uint8Array(aligned.buffer).set(buf.subarray(0, aligned.length * 4));
       resolve(aligned);
     });
-    proc.stdin.on('error', () => undefined); // ffmpeg may close stdin early on bad input
-    proc.stdin.end(Buffer.from(bytes));
   });
 }
 

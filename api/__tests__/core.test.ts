@@ -68,6 +68,12 @@ describe('handleDetect', () => {
     expect(points[2].startT).toBeCloseTo(120 + 5 - 1.5, 1);
   });
 
+  test('a segment with no decodable audio is an error, not zero points', async () => {
+    const res = await handleDetect('Bearer good', body([`${USER}/${MATCH}/seg-0.mp4`]), deps({ decodeAudio: async () => new Float32Array(0) }));
+    expect(res.status).toBe(422);
+    expect((res.body as { error: string }).error).toMatch(/No audio found/);
+  });
+
   test('reports download failures', async () => {
     const res = await handleDetect('Bearer good', body([`${USER}/${MATCH}/seg-0.mp4`]), deps({ download: async () => Promise.reject(new Error('gone')) }));
     expect(res.status).toBe(502);

@@ -61,6 +61,8 @@ export async function handleDetect(authHeader: string | null, rawBody: unknown, 
     try {
       const bytes = await deps.download(token, seg.path);
       const pcm = await deps.decodeAudio(bytes, SAMPLE_RATE);
+      // An empty decode means a broken file or no audio track: fail loudly, never report "no points".
+      if (pcm.length === 0) return fail(422, `No audio found in ${seg.path.split('/').pop()}. Was the microphone allowed while recording?`);
       detectHits(computeEnvelope(pcm, SAMPLE_RATE)).forEach((h) => hits.push(h + seg.offset));
     } catch (e) {
       return fail(502, `Could not read ${seg.path.split('/').pop()}: ${e instanceof Error ? e.message : 'unknown error'}`);
