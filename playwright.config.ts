@@ -10,7 +10,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:4173',
     trace: 'retain-on-failure',
     channel: 'chromium',
     permissions: ['camera', 'microphone'],
@@ -20,9 +20,12 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } } },
   ],
-  webServer: {
-    command: 'npx serve dist -l 4173 -s',
-    port: 4173,
-    reuseExistingServer: true,
-  },
+  // Set E2E_BASE_URL to test a deployed site (e.g. production) instead of the local build.
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : {
+        command: 'npx serve dist -l 4173 -s',
+        port: 4173,
+        reuseExistingServer: true,
+      },
 });
