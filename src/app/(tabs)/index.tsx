@@ -5,12 +5,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SeamMark } from '@/components/brand/SeamMark';
 import { MatchRow } from '@/components/match/MatchRow';
 import { Button } from '@/components/ui/Button';
+import { GrowBar, PulseDot, Rise } from '@/components/ui/Motion';
 import { Card, Screen, Section } from '@/components/ui/Screen';
 import { playStreak, weeklyProgress, winLossRecord } from '@/domain/practice';
 import { selectMatches, selectSessions, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 
-function Meter({ label, value, pct, color }: { label: string; value: string; pct: number; color: string }) {
+function Meter({ label, value, pct }: { label: string; value: string; pct: number }) {
   const t = useTheme();
   return (
     <View
@@ -21,12 +22,10 @@ function Meter({ label, value, pct, color }: { label: string; value: string; pct
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100), text: value }}
     >
       <View style={styles.meterHead}>
-        <Text style={[t.type.small, { color: t.color.onInk, opacity: 0.8 }]}>{label}</Text>
-        <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.onInk }}>{value}</Text>
+        <Text style={[t.type.small, { color: t.color.onBall }]}>{label}</Text>
+        <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.onBall, fontVariant: ['tabular-nums'] }}>{value}</Text>
       </View>
-      <View style={[styles.track, { backgroundColor: t.isHighContrast ? '#555' : 'rgba(255,255,255,0.14)' }]}>
-        <View style={{ width: `${Math.round(pct * 100)}%`, height: '100%', backgroundColor: color, borderRadius: 4 }} />
-      </View>
+      <GrowBar pct={pct} color={t.color.onBall} track="rgba(15,17,21,0.14)" />
     </View>
   );
 }
@@ -43,74 +42,90 @@ export default function Home() {
   const record = useMemo(() => winLossRecord(matches), [matches]);
   const live = matches.find((m) => m.status === 'live' && m.points.length > 0);
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const serveGoal = Math.round(goals.firstServePct * 100);
 
   return (
-    <Screen
-      eyebrow={`${greeting}${myName ? `, ${myName}` : ''}`}
-      title="Every point, kept."
-      right={<SeamMark size={52} decorative />}
-    >
+    <Screen eyebrow={`${greeting}${myName ? `, ${myName}` : ''}`} title="Every point, kept." right={<SeamMark size={56} decorative />}>
       {live ? (
-        <Card tone="alt" style={{ marginTop: 12, borderLeftWidth: 5, borderLeftColor: t.color.recording }}>
-          <Text style={t.type.label}>Match in progress</Text>
-          <Text style={[t.type.heading, { marginVertical: 4 }]}>vs {live.opponentName}</Text>
-          <Button label="Resume match" onPress={() => router.push(`/match/${live.id}/live`)} />
-        </Card>
+        <Rise index={0}>
+          <Card style={{ marginTop: 16 }}>
+            <View style={styles.liveHead}>
+              <PulseDot color={t.color.recording} active />
+              <Text style={[t.type.label, { color: t.color.text }]}>Match in progress</Text>
+            </View>
+            <Text style={[t.type.heading, { marginVertical: 6 }]}>vs {live.opponentName}</Text>
+            <Button label="Resume match" onPress={() => router.push(`/match/${live.id}/live`)} />
+          </Card>
+        </Rise>
       ) : null}
 
-      <View style={styles.ctas}>
+      <Rise index={1} style={styles.ctas}>
         <Button
           testID="start-match"
           label="Start a match"
-          variant="ball"
           size="lg"
           hint="Set up scoring and recording for a new match"
           onPress={() => router.push('/match/new')}
-          style={{ flex: 1 }}
+          style={{ flex: 1.25 }}
         />
-        <Button label="Practice" variant="secondary" size="lg" onPress={() => router.push('/practice')} style={{ flex: 1 }} />
-      </View>
+        <Button label="Practice" variant="ball" size="lg" onPress={() => router.push('/practice')} style={{ flex: 1 }} />
+      </Rise>
 
-      <Card tone="ink" style={{ marginTop: 20, padding: 20 }}>
-        <View style={styles.weekHead}>
-          <Text style={[t.type.label, { color: t.color.onInk, opacity: 0.75 }]}>This week</Text>
-          <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.inkAccent }} accessibilityLabel={`${streak} day streak`}>
-            {streak > 0 ? `${streak}-day streak` : 'Start a streak today'}
-          </Text>
-        </View>
-        <Meter label="Time on court" value={`${progress.minutes} / ${goals.weeklyMinutes} min`} pct={progress.minutesPct} color={t.color.inkAccent} />
-        <Meter label="Matches" value={`${progress.matches} / ${goals.weeklyMatches}`} pct={progress.matchesPct} color={t.color.inkAccent} />
-        <Meter
-          label="1st serve in (goal)"
-          value={progress.firstServePct === null ? `— / ${Math.round(goals.firstServePct * 100)}%` : `${Math.round(progress.firstServePct * 100)}% / ${Math.round(goals.firstServePct * 100)}%`}
-          pct={progress.firstServePct === null ? 0 : Math.min(1, progress.firstServePct / Math.max(0.01, goals.firstServePct))}
-          color={t.color.inkAccent}
-        />
-        <Text style={[t.type.small, { color: t.color.onInk, opacity: 0.8 }]}>
-          Season record {record.wins}–{record.losses}
-        </Text>
-      </Card>
+      <Rise index={2}>
+        <Card tone="ball" style={{ marginTop: 22, padding: 20 }}>
+          <View style={styles.weekHead}>
+            <View>
+              <Text style={[t.type.label, { color: t.color.onBall, opacity: 0.7 }]}>This week</Text>
+              <Text
+                accessibilityLabel={streak > 0 ? `${streak} day streak` : 'No streak yet'}
+                style={{ fontFamily: t.fonts.display, fontSize: 34, letterSpacing: -0.8, color: t.color.onBall, marginTop: 2 }}
+              >
+                {streak > 0 ? `${streak}-day streak` : 'Start a streak'}
+              </Text>
+            </View>
+            <View style={[styles.record, { backgroundColor: t.color.onBall }]} accessible accessibilityLabel={`Season record ${record.wins} wins, ${record.losses} losses`}>
+              <Text style={{ fontFamily: t.fonts.display, fontSize: 18, color: t.color.ball, fontVariant: ['tabular-nums'] }}>
+                {record.wins}–{record.losses}
+              </Text>
+            </View>
+          </View>
+          <Meter label="Time on court" value={`${progress.minutes} / ${goals.weeklyMinutes} min`} pct={progress.minutesPct} />
+          <Meter label="Matches" value={`${progress.matches} / ${goals.weeklyMatches}`} pct={progress.matchesPct} />
+          <Meter
+            label="1st serve in"
+            value={progress.firstServePct === null ? `— / ${serveGoal}%` : `${Math.round(progress.firstServePct * 100)}% / ${serveGoal}%`}
+            pct={progress.firstServePct === null ? 0 : Math.min(1, progress.firstServePct / Math.max(0.01, goals.firstServePct))}
+          />
+        </Card>
+      </Rise>
 
-      <Section title="Recent matches" action={matches.length > 3 ? <Button label="See all" variant="ghost" onPress={() => router.push('/matches')} /> : undefined}>
-        {matches.length === 0 ? (
-          <Card>
-            <Text style={t.type.bodyStrong}>No matches yet</Text>
-            <Text style={[t.type.small, { marginTop: 4 }]}>
-              Prop your phone on the fence or bag, start a match and play. Seam listens for the end of each point and keeps score with you.
-            </Text>
-          </Card>
-        ) : (
-          matches.slice(0, 3).map((m) => <MatchRow key={m.id} match={m} />)
-        )}
-      </Section>
+      <Rise index={3}>
+        <Section title="Recent matches" action={matches.length > 3 ? <Button label="See all" variant="ghost" onPress={() => router.push('/matches')} /> : undefined}>
+          {matches.length === 0 ? (
+            <Card>
+              <Text style={t.type.bodyStrong}>No matches yet</Text>
+              <Text style={[t.type.small, { marginTop: 4 }]}>
+                Prop your phone on the fence or bag, start a match and play. Seam listens for the end of each point and keeps score with you.
+              </Text>
+            </Card>
+          ) : (
+            matches.slice(0, 3).map((m, i) => (
+              <Rise key={m.id} index={4 + i}>
+                <MatchRow match={m} />
+              </Rise>
+            ))
+          )}
+        </Section>
+      </Rise>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  ctas: { flexDirection: 'row', gap: 12, marginTop: 20 },
-  weekHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 14 },
+  ctas: { flexDirection: 'row', gap: 12, marginTop: 22 },
+  liveHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  weekHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 },
   meterHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  record: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
 });

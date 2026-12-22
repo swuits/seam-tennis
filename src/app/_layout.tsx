@@ -20,6 +20,8 @@ function Navigator() {
     headerTitleStyle: { fontFamily: t.fonts.displayMedium },
     headerShadowVisible: false,
     contentStyle: { backgroundColor: t.color.bg },
+    // Native iOS push/pop (interactive swipe-back), fade for reduced motion.
+    animation: t.reduceMotion ? ('fade' as const) : ('default' as const),
   };
   return (
     <>
@@ -27,7 +29,7 @@ function Navigator() {
       <Stack screenOptions={header}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Seam' }} />
         <Stack.Screen name="match/new" options={{ title: 'New match', presentation: 'modal' }} />
-        <Stack.Screen name="match/[id]/live" options={{ title: 'Live match', headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="match/[id]/live" options={{ title: 'Live match', headerShown: false, gestureEnabled: false, animation: 'fade_from_bottom' }} />
         <Stack.Screen name="match/[id]/index" options={{ title: 'Match' }} />
         <Stack.Screen name="match/[id]/review" options={{ title: 'Review' }} />
         <Stack.Screen name="practice/[id]" options={{ title: 'Practice' }} />

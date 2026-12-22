@@ -1,6 +1,7 @@
-import { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ReactNode, useState } from 'react';
+import { ActivityIndicator, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { useTheme } from '@/theme';
+import { PressableScale } from './PressableScale';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ball';
 
@@ -19,6 +20,7 @@ interface Props {
 
 export function Button({ label, onPress, variant = 'primary', icon, hint, disabled, loading, size = 'md', style, testID }: Props) {
   const t = useTheme();
+  const [focused, setFocused] = useState(false);
   const palette: Record<Variant, { bg: string; fg: string; border: string }> = {
     primary: { bg: t.color.primary, fg: t.color.onPrimary, border: t.color.primary },
     secondary: { bg: t.color.surface, fg: t.color.text, border: t.color.border },
@@ -27,9 +29,10 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
     ball: { bg: t.color.ball, fg: t.color.onBall, border: t.color.ball },
   };
   const c = palette[variant];
-  const height = Math.max(t.minTouch, size === 'lg' ? 60 : 48);
+  const height = Math.max(t.minTouch, size === 'lg' ? 60 : 50);
+  const raised = variant === 'primary' || variant === 'ball';
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -37,7 +40,10 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      pressScale={variant === 'ghost' ? 0.98 : undefined}
+      style={[
         styles.base,
         {
           minHeight: height,
@@ -45,8 +51,8 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
           borderColor: focused ? t.color.focus : c.border,
           borderWidth: focused ? 3 : variant === 'secondary' || variant === 'danger' ? 1.5 : 0,
           opacity: disabled ? 0.45 : 1,
-          transform: [{ scale: pressed && !t.reduceMotion ? 0.97 : 1 }],
         },
+        raised && !t.isHighContrast ? { shadowColor: c.bg, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 } : null,
         style,
       ]}
     >
@@ -55,19 +61,10 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
       ) : (
         <View style={styles.row}>
           {icon}
-          <Text
-            style={{
-              color: c.fg,
-              fontFamily: t.fonts.bodyBold,
-              fontSize: size === 'lg' ? 18 : 16,
-              letterSpacing: 0.2,
-            }}
-          >
-            {label}
-          </Text>
+          <Text style={{ color: c.fg, fontFamily: t.fonts.bodyBold, fontSize: size === 'lg' ? 18 : 16, letterSpacing: -0.1 }}>{label}</Text>
         </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 

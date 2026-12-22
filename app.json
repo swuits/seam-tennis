@@ -7,18 +7,20 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#F4F1EA",
+    "backgroundColor": "#FFFFFF",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.seam.tennis",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
       "package": "app.seam.tennis",
       "adaptiveIcon": {
-        "backgroundColor": "#14202B",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -31,8 +33,8 @@
       "bundler": "metro",
       "name": "Seam — tennis recording & stats",
       "shortName": "Seam",
-      "themeColor": "#14202B",
-      "backgroundColor": "#F4F1EA"
+      "themeColor": "#FFFFFF",
+      "backgroundColor": "#FFFFFF"
     },
     "plugins": [
       "expo-router",
@@ -44,7 +46,11 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
-          "backgroundColor": "#14202B"
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "backgroundColor": "#0B0C0E",
+            "image": "./assets/splash-icon.png"
+          }
         }
       ],
       [

@@ -7,6 +7,7 @@ import { Scoreboard } from '@/components/match/Scoreboard';
 import { ScoringPad } from '@/components/match/ScoringPad';
 import { Recorder } from '@/components/recorder/Recorder';
 import { Button } from '@/components/ui/Button';
+import { PulseDot } from '@/components/ui/Motion';
 import { currentServer } from '@/domain/scoring';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
 import { useAppStore } from '@/store/useAppStore';
@@ -111,7 +112,7 @@ export default function LiveMatch() {
           <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text }}>End</Text>
         </Pressable>
         <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={recording ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : 'Paused'}>
-          <View style={[styles.recDot, { backgroundColor: recording && !finished ? t.color.recording : t.color.textMuted }]} />
+          <PulseDot color={recording && !finished ? t.color.recording : t.color.textMuted} active={recording && !finished} />
           <Text style={[t.type.label, { color: t.color.text }]}>{recording && !finished ? (live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening') : 'Paused'}</Text>
           {live.settings.autoDetectPoints && recording ? (
             <View style={[styles.level, { backgroundColor: t.color.surfaceAlt }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -131,7 +132,7 @@ export default function LiveMatch() {
 
       {error ? <Text style={[t.type.small, { color: t.color.danger, paddingHorizontal: 16 }]}>{error}</Text> : null}
       {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
-      {live.secondServe ? <Text style={[t.type.label, { color: t.color.opp, paddingHorizontal: 16 }]}>Second serve</Text> : null}
+      {live.secondServe ? <Text style={[t.type.label, { color: t.color.danger, paddingHorizontal: 16 }]}>Second serve</Text> : null}
 
       <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
         {recordVideo ? <View style={landscape ? { flex: 1.3 } : null}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
@@ -145,7 +146,6 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   topBtn: { paddingHorizontal: 14, justifyContent: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  recDot: { width: 10, height: 10, borderRadius: 5 },
   level: { width: 48, height: 6, borderRadius: 3, overflow: 'hidden' },
   body: { flex: 1, padding: 16, gap: 16 },
 });

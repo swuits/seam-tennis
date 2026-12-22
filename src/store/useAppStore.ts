@@ -32,7 +32,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   myName: '',
-  theme: 'system',
+  theme: 'light',
   highContrast: false,
   largeButtons: false,
   haptics: true,

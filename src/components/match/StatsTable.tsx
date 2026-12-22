@@ -49,8 +49,8 @@ export function StatsTable({ stats, names }: { stats: MatchStats; names: { me: s
   return (
     <View>
       <View style={styles.head}>
-        <Text style={[t.type.label, { color: t.color.me, flex: 1 }]}>{names.me}</Text>
-        <Text style={[t.type.label, { color: t.color.opp, flex: 1, textAlign: 'right' }]}>{names.opp}</Text>
+        <Text style={[t.type.label, { color: t.color.text, flex: 1 }]}><Text style={{ color: t.isHighContrast ? t.color.me : t.color.text }}>● </Text>{names.me}</Text>
+        <Text style={[t.type.label, { color: t.color.text, flex: 1, textAlign: 'right' }]}>{names.opp}<Text style={{ color: t.color.opp }}> ●</Text></Text>
       </View>
       {rows.map((r) => (
         <View

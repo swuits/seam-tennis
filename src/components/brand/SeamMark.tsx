@@ -15,7 +15,7 @@ interface Props {
  */
 export const SEAM_PATH = 'M20 -2 C 64 24, 36 76, 80 102';
 
-export function SeamMark({ size = 40, ball = '#D9F24A', ink = '#14202B', dot = '#E5372B', decorative }: Props) {
+export function SeamMark({ size = 40, ball = '#E1F53E', ink = '#0F1115', dot = '#D12A1B', decorative }: Props) {
   return (
     <Svg
       width={size}

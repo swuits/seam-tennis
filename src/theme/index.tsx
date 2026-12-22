@@ -39,9 +39,9 @@ const build = (color: Palette, isDark: boolean, isHighContrast: boolean, large: 
     minTouch: large ? 64 : MIN_TOUCH,
     reduceMotion,
     type: {
-      hero: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, letterSpacing: -0.8, color: color.text },
-      title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.4, color: color.text },
-      heading: { fontFamily: fonts.displayMedium, fontSize: 19, lineHeight: 24, color: color.text },
+      hero: { fontFamily: fonts.display, fontSize: 40, lineHeight: 43, letterSpacing: -1.3, color: color.text },
+      title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.7, color: color.text },
+      heading: { fontFamily: fonts.displayMedium, fontSize: 19, lineHeight: 24, letterSpacing: -0.3, color: color.text },
       body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: color.text },
       bodyStrong: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 23, color: color.text },
       small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: color.textMuted },

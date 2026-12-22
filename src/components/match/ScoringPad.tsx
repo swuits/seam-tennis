@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PointOutcome, ServeResult, Side } from '@/domain/types';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { useTheme } from '@/theme';
 
 export interface PointDetails {
@@ -49,28 +50,23 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
     const fg = side === 'me' ? t.color.onMe : t.color.onOpp;
     const label = side === 'me' ? 'My point' : `${names.opp}'s point`;
     return (
-      <Pressable
+      <PressableScale
         testID={side === 'me' ? 'point-me' : 'point-opp'}
+        pressScale={0.94}
         accessibilityRole="button"
         accessibilityLabel={side === 'me' ? `Point to ${names.me}` : `Point to ${names.opp}`}
         accessibilityHint={server === side ? 'Serving' : undefined}
         disabled={disabled}
         onPress={() => commit(side)}
-        style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+        style={[
           styles.big,
-          {
-            height,
-            backgroundColor: bg,
-            opacity: disabled ? 0.4 : 1,
-            borderWidth: focused ? 4 : 0,
-            borderColor: t.color.focus,
-            transform: [{ scale: pressed && !t.reduceMotion ? 0.97 : 1 }],
-          },
+          { height, backgroundColor: bg, opacity: disabled ? 0.4 : 1 },
+          !t.isHighContrast ? { shadowColor: bg, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6 } : null,
         ]}
       >
         <Text style={{ color: fg, fontFamily: t.fonts.display, fontSize: 22 * Math.min(t.touchScale, 1.25) }}>{label}</Text>
         {server === side ? <Text style={{ color: fg, fontFamily: t.fonts.bodyMedium, fontSize: 13, opacity: 0.85 }}>serving</Text> : null}
-      </Pressable>
+      </PressableScale>
     );
   };
 
@@ -84,10 +80,10 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
       onPress={onPress}
       style={[
         styles.chip,
-        { minHeight: Math.max(40, t.minTouch - 8), backgroundColor: selected ? t.color.ball : t.color.surface, borderColor: selected ? t.color.ball : t.color.border },
+        { minHeight: Math.max(40, t.minTouch - 8), backgroundColor: selected ? t.color.selected : t.color.surface, borderColor: selected ? t.color.selected : t.color.border },
       ]}
     >
-      <Text style={{ fontFamily: t.fonts.bodyBold, fontSize: 13, color: selected ? t.color.onBall : t.color.text }}>{label}</Text>
+      <Text style={{ fontFamily: t.fonts.bodyBold, fontSize: 13, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
     </Pressable>
   );
 
@@ -123,7 +119,7 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
-  big: { flex: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center', padding: 8 },
+  big: { flex: 1, borderRadius: 28, alignItems: 'center', justifyContent: 'center', padding: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   chip: { borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 12, justifyContent: 'center' },
   undo: { alignItems: 'center', justifyContent: 'center', marginTop: 6 },

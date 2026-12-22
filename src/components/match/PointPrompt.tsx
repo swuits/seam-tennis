@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { sheetIn, sheetOut } from '@/theme/motion';
 import { DetectedPoint } from '@/domain/detection/points';
 import { Side } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -23,7 +26,8 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
   }, [detected]);
 
   const choice = (side: Side) => (
-    <Pressable
+    <PressableScale
+      pressScale={0.94}
       accessibilityRole="button"
       accessibilityLabel={`${side === 'me' ? names.me : names.opp} won the point`}
       onPress={() => onWinner(side)}
@@ -32,14 +36,16 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
       <Text style={{ fontFamily: t.fonts.display, fontSize: 20, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
         {side === 'me' ? 'Me' : names.opp}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 
   return (
-    <View
+    <Animated.View
+      entering={sheetIn}
+      exiting={sheetOut}
       accessibilityViewIsModal
       accessibilityLiveRegion="assertive"
-      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.ball }]}
+      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.ball, shadowColor: '#0F1115', shadowOpacity: t.isDark ? 0 : 0.14, shadowRadius: 28, shadowOffset: { width: 0, height: 12 }, elevation: 10 }]}
     >
       <Text style={t.type.label}>Point over · {detected.rallyEstimate}-shot rally{detected.hadFault ? ' · 2nd serve' : ''}</Text>
       <Text style={[t.type.title, { marginVertical: 8 }]}>Who won it?</Text>
@@ -50,7 +56,7 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
       <Pressable accessibilityRole="button" accessibilityLabel="Not a point, dismiss" onPress={onDismiss} style={[styles.dismiss, { minHeight: t.minTouch }]}>
         <Text style={{ fontFamily: t.fonts.bodyMedium, color: t.color.textMuted }}>Not a point</Text>
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 
