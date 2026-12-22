@@ -1,0 +1,74 @@
+import { createContext, ReactNode, useContext, useMemo } from 'react';
+import { TextStyle, useColorScheme } from 'react-native';
+import { useAppStore } from '@/store/useAppStore';
+import { dark, fonts, highContrast, light, MIN_TOUCH, Palette, radius, space } from './tokens';
+
+export interface Theme {
+  color: Palette;
+  isDark: boolean;
+  isHighContrast: boolean;
+  space: typeof space;
+  radius: typeof radius;
+  fonts: typeof fonts;
+  /** 1 normally, larger when "large buttons" is on. */
+  touchScale: number;
+  minTouch: number;
+  reduceMotion: boolean;
+  type: {
+    hero: TextStyle;
+    title: TextStyle;
+    heading: TextStyle;
+    body: TextStyle;
+    bodyStrong: TextStyle;
+    small: TextStyle;
+    label: TextStyle;
+    score: TextStyle;
+  };
+}
+
+const build = (color: Palette, isDark: boolean, isHighContrast: boolean, large: boolean, reduceMotion: boolean): Theme => {
+  const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
+  return {
+    color,
+    isDark,
+    isHighContrast,
+    space,
+    radius,
+    fonts,
+    touchScale: large ? 1.5 : 1,
+    minTouch: large ? 64 : MIN_TOUCH,
+    reduceMotion,
+    type: {
+      hero: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, letterSpacing: -0.8, color: color.text },
+      title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: -0.4, color: color.text },
+      heading: { fontFamily: fonts.displayMedium, fontSize: 19, lineHeight: 24, color: color.text },
+      body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: color.text },
+      bodyStrong: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 23, color: color.text },
+      small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: color.textMuted },
+      label: {
+        fontFamily: fonts.bodyBold,
+        fontSize: 12,
+        lineHeight: 16,
+        letterSpacing: 1.1,
+        textTransform: 'uppercase',
+        color: color.textMuted,
+      },
+      score: { fontFamily: fonts.display, fontSize: 56, lineHeight: 60, color: color.text, ...tabular },
+    },
+  };
+};
+
+const ThemeContext = createContext<Theme>(build(light, false, false, false, false));
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const scheme = useColorScheme();
+  const { theme, highContrast: hc, largeButtons, reduceMotion } = useAppStore((s) => s.settings);
+  const value = useMemo(() => {
+    const isDark = theme === 'dark' || (theme === 'system' && scheme === 'dark');
+    const palette = hc ? highContrast : isDark ? dark : light;
+    return build(palette, isDark || hc, hc, largeButtons, reduceMotion);
+  }, [scheme, theme, hc, largeButtons, reduceMotion]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+export const useTheme = (): Theme => useContext(ThemeContext);

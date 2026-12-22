@@ -1,17 +1,24 @@
 {
   "expo": {
-    "name": "seam-tmp",
-    "slug": "seam-tmp",
+    "name": "Seam",
+    "slug": "seam",
+    "scheme": "seam",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F4F1EA",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "app.seam.tennis",
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"]
+      }
     },
     "android": {
+      "package": "app.seam.tennis",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#14202B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -19,7 +26,45 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro",
+      "name": "Seam — tennis recording & stats",
+      "shortName": "Seam",
+      "themeColor": "#14202B",
+      "backgroundColor": "#F4F1EA"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-video",
+      "expo-font",
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#14202B"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Seam records your matches and practice so you can review every point.",
+          "microphonePermission": "Seam listens for ball strikes to detect when a point ends, and records match audio.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Seam listens for voice commands like \"my point\" so you can keep score hands-free.",
+          "speechRecognitionPermission": "Seam turns your voice commands into score updates."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }

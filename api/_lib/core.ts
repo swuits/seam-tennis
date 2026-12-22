@@ -1,0 +1,92 @@
+/**
+ * Server-side logic for the Vercel functions, written against small injected
+ * dependencies so it can be unit tested without Supabase, ffmpeg or the network.
+ */
+import { z } from 'zod';
+import { computeEnvelope, detectHits } from '../../src/domain/detection/hits';
+import { DetectedPoint, segmentPoints } from '../../src/domain/detection/points';
+
+export interface ApiResult {
+  status: number;
+  body: unknown;
+}
+
+const ok = (body: unknown): ApiResult => ({ status: 200, body });
+const fail = (status: number, error: string): ApiResult => ({ status, body: { error } });
+
+const MAX_SEGMENTS = 200;
+const SAMPLE_RATE = 16000;
+
+export const detectBody = z.object({
+  segments: z
+    .array(z.object({ path: z.string().min(1).max(300), offset: z.number().min(0).max(86400) }))
+    .min(1)
+    .max(MAX_SEGMENTS),
+});
+
+const SEGMENT_PATH = /^([0-9a-f-]{36})\/([0-9a-f-]{36})\/seg-\d{1,4}\.(mp4|mov|webm)$/i;
+
+/** A segment path must live in the caller's own folder: {userId}/{ownerId}/seg-N.ext */
+export function pathBelongsTo(path: string, userId: string): boolean {
+  const m = SEGMENT_PATH.exec(path);
+  return Boolean(m && m[1].toLowerCase() === userId.toLowerCase());
+}
+
+export interface DetectDeps {
+  /** Resolve a bearer token to a user id, or null if invalid. */
+  verifyUser: (token: string) => Promise<string | null>;
+  /** Download a storage object as bytes (as that user). */
+  download: (token: string, path: string) => Promise<Uint8Array>;
+  /** Decode any audio/video bytes to mono float PCM at `sampleRate`. */
+  decodeAudio: (bytes: Uint8Array, sampleRate: number) => Promise<Float32Array>;
+}
+
+export function bearer(header: string | null): string | null {
+  const m = /^Bearer\s+(.+)$/i.exec(header ?? '');
+  return m ? m[1].trim() : null;
+}
+
+export async function handleDetect(authHeader: string | null, rawBody: unknown, deps: DetectDeps): Promise<ApiResult> {
+  const token = bearer(authHeader);
+  if (!token) return fail(401, 'Sign in required.');
+  const userId = await deps.verifyUser(token);
+  if (!userId) return fail(401, 'Session expired. Sign in again.');
+
+  const parsed = detectBody.safeParse(rawBody);
+  if (!parsed.success) return fail(400, 'Invalid request.');
+  if (!parsed.data.segments.every((s) => pathBelongsTo(s.path, userId))) return fail(403, 'You can only analyse your own video.');
+
+  const hits: number[] = [];
+  for (const seg of [...parsed.data.segments].sort((a, b) => a.offset - b.offset)) {
+    try {
+      const bytes = await deps.download(token, seg.path);
+      const pcm = await deps.decodeAudio(bytes, SAMPLE_RATE);
+      detectHits(computeEnvelope(pcm, SAMPLE_RATE)).forEach((h) => hits.push(h + seg.offset));
+    } catch (e) {
+      return fail(502, `Could not read ${seg.path.split('/').pop()}: ${e instanceof Error ? e.message : 'unknown error'}`);
+    }
+  }
+  const points: DetectedPoint[] = segmentPoints(hits);
+  return ok({ points, strikes: hits.length });
+}
+
+export interface ShareDeps {
+  /** Looks up a non-deleted match by share token, returning its owner and video segments. */
+  findShared: (token: string) => Promise<{ segments: { index: number; offset: number; duration?: number; remotePath?: string }[] } | null>;
+  signUrl: (path: string, expiresInSec: number) => Promise<string | null>;
+}
+
+export const SHARE_TOKEN = /^[a-f0-9]{16,64}$/i;
+
+export async function handleShareVideo(token: string | null, deps: ShareDeps): Promise<ApiResult> {
+  if (!token || !SHARE_TOKEN.test(token)) return fail(400, 'Invalid link.');
+  const found = await deps.findShared(token);
+  if (!found) return fail(404, 'Link not found.');
+  const segments = [];
+  for (const s of found.segments) {
+    if (!s.remotePath) continue;
+    const url = await deps.signUrl(s.remotePath, 60 * 60);
+    if (url) segments.push({ index: s.index, offset: s.offset, duration: s.duration, url });
+  }
+  return ok({ segments });
+}

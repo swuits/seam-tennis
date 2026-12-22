@@ -1,0 +1,113 @@
+import { useShallow } from 'zustand/react/shallow';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+import { Button } from '@/components/ui/Button';
+import { Field } from '@/components/ui/Controls';
+import { Card, Screen, Section } from '@/components/ui/Screen';
+import { winLossRecord } from '@/domain/practice';
+import { useAuth } from '@/lib/auth';
+import { isCloudEnabled } from '@/lib/supabase';
+import { syncNow } from '@/lib/sync';
+import { selectMatches, selectSessions, useAppStore } from '@/store/useAppStore';
+import { useTheme } from '@/theme';
+
+const clampInt = (v: string, min: number, max: number, fallback: number): number => {
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+
+export default function Profile() {
+  const t = useTheme();
+  const { session, signOut } = useAuth();
+  const goals = useAppStore((s) => s.goals);
+  const setGoals = useAppStore((s) => s.setGoals);
+  const lastSyncAt = useAppStore((s) => s.lastSyncAt);
+  const matches = useAppStore(useShallow(selectMatches));
+  const sessions = useAppStore(useShallow(selectSessions));
+  const record = winLossRecord(matches);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [minutes, setMinutes] = useState(String(goals.weeklyMinutes));
+  const [weeklyMatches, setWeeklyMatches] = useState(String(goals.weeklyMatches));
+  const [serve, setServe] = useState(String(Math.round(goals.firstServePct * 100)));
+
+  const sync = async (): Promise<void> => {
+    setSyncing(true);
+    try {
+      const r = await syncNow();
+      setSyncMsg(`Synced. Sent ${r.pushed}, received ${r.pulled}.`);
+    } catch (e) {
+      setSyncMsg(e instanceof Error ? e.message : 'Sync failed. Check your connection.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const saveGoals = (): void =>
+    setGoals({
+      weeklyMinutes: clampInt(minutes, 0, 3000, goals.weeklyMinutes),
+      weeklyMatches: clampInt(weeklyMatches, 0, 30, goals.weeklyMatches),
+      firstServePct: clampInt(serve, 0, 100, Math.round(goals.firstServePct * 100)) / 100,
+    });
+
+  return (
+    <Screen title="You">
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+        {[
+          { label: 'Matches', value: String(matches.length) },
+          { label: 'Record', value: `${record.wins}–${record.losses}` },
+          { label: 'Sessions', value: String(sessions.length) },
+        ].map((k) => (
+          <Card key={k.label} tone="alt" style={{ flex: 1 }}>
+            <Text style={t.type.label}>{k.label}</Text>
+            <Text style={{ fontFamily: t.fonts.display, fontSize: 28, color: t.color.text }}>{k.value}</Text>
+          </Card>
+        ))}
+      </View>
+
+      <Section title="Account">
+        <Card>
+          {!isCloudEnabled ? (
+            <Text style={t.type.body}>This build runs offline only. Everything is saved on this device.</Text>
+          ) : session ? (
+            <>
+              <Text style={t.type.bodyStrong}>{session.user.email}</Text>
+              <Text style={[t.type.small, { marginBottom: 12 }]}>
+                Matches, practice and notes sync across your devices.{lastSyncAt ? ` Last sync ${new Date(lastSyncAt).toLocaleTimeString()}.` : ''}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button label="Sync now" variant="secondary" loading={syncing} onPress={sync} style={{ flex: 1 }} />
+                <Button label="Sign out" variant="ghost" onPress={() => signOut().catch(() => undefined)} style={{ flex: 1 }} />
+              </View>
+              {syncMsg ? (
+                <Text accessibilityLiveRegion="polite" style={[t.type.small, { marginTop: 8 }]}>
+                  {syncMsg}
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Text style={t.type.bodyStrong}>Seam works without an account.</Text>
+              <Text style={[t.type.small, { marginVertical: 8 }]}>Create a free account to back up video, sync between phone and computer, and share matches with your coach.</Text>
+              <Button label="Sign in or create account" onPress={() => router.push('/auth')} />
+            </>
+          )}
+        </Card>
+      </Section>
+
+      <Section title="Weekly goals">
+        <Card>
+          <Field label="Minutes on court per week" value={minutes} onChangeText={setMinutes} keyboardType="number-pad" onBlur={saveGoals} />
+          <Field label="Matches per week" value={weeklyMatches} onChangeText={setWeeklyMatches} keyboardType="number-pad" onBlur={saveGoals} />
+          <Field label="First serve in target (%)" value={serve} onChangeText={setServe} keyboardType="number-pad" onBlur={saveGoals} />
+          <Button label="Save goals" variant="secondary" onPress={saveGoals} />
+        </Card>
+      </Section>
+
+      <Section title="App">
+        <Button label="Settings & accessibility" variant="secondary" onPress={() => router.push('/settings')} />
+      </Section>
+    </Screen>
+  );
+}

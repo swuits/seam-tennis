@@ -1,0 +1,79 @@
+/**
+ * Real implementations of the server dependencies (Supabase + ffmpeg).
+ */
+import { spawn } from 'node:child_process';
+import { createClient } from '@supabase/supabase-js';
+import ffmpegStatic from 'ffmpeg-static';
+import { DetectDeps, ShareDeps } from './core';
+
+const env = (name: string): string => {
+  const v = process.env[name];
+  if (!v) throw new Error(`Server is missing ${name}`);
+  return v;
+};
+
+const supabaseUrl = (): string => process.env.SUPABASE_URL ?? env('EXPO_PUBLIC_SUPABASE_URL');
+const publishableKey = (): string => process.env.SUPABASE_PUBLISHABLE_KEY ?? env('EXPO_PUBLIC_SUPABASE_KEY');
+
+/** Run ffmpeg to turn any media bytes into raw mono f32le PCM. */
+function ffmpegToPcm(bytes: Uint8Array, sampleRate: number): Promise<Float32Array> {
+  const bin = (ffmpegStatic as unknown as string | null) ?? 'ffmpeg';
+  return new Promise((resolve, reject) => {
+    const proc = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1']);
+    const chunks: Buffer[] = [];
+    let stderr = '';
+    proc.stdout.on('data', (c: Buffer) => chunks.push(c));
+    proc.stderr.on('data', (c: Buffer) => {
+      stderr += c.toString();
+    });
+    proc.on('error', reject);
+    proc.on('close', (code: number | null) => {
+      if (code !== 0) {
+        reject(new Error(`ffmpeg exited ${code}: ${stderr.slice(0, 200)}`));
+        return;
+      }
+      const buf = Buffer.concat(chunks);
+      const aligned = new Float32Array(buf.byteLength / 4);
+      new Uint8Array(aligned.buffer).set(buf.subarray(0, aligned.length * 4));
+      resolve(aligned);
+    });
+    proc.stdin.on('error', () => undefined); // ffmpeg may close stdin early on bad input
+    proc.stdin.end(Buffer.from(bytes));
+  });
+}
+
+export const detectDeps: DetectDeps = {
+  verifyUser: async (token) => {
+    const sb = createClient(supabaseUrl(), publishableKey(), { auth: { persistSession: false } });
+    const { data, error } = await sb.auth.getUser(token);
+    return error || !data.user ? null : data.user.id;
+  },
+  download: async (token, path) => {
+    // Download *as the user* so Storage RLS applies on top of our own path check.
+    const sb = createClient(supabaseUrl(), publishableKey(), {
+      auth: { persistSession: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data, error } = await sb.storage.from('videos').download(path);
+    if (error || !data) throw new Error(error?.message ?? 'download failed');
+    return new Uint8Array(await data.arrayBuffer());
+  },
+  decodeAudio: ffmpegToPcm,
+};
+
+export const shareDeps = (): ShareDeps => {
+  // Share viewers are anonymous, so this one path uses the secret key, scoped to a single token lookup.
+  const admin = createClient(supabaseUrl(), env('SUPABASE_SECRET_KEY'), { auth: { persistSession: false } });
+  return {
+    findShared: async (token) => {
+      const { data, error } = await admin.from('matches').select('data').eq('share_token', token).eq('deleted', false).maybeSingle();
+      if (error || !data) return null;
+      const video = (data.data as { video?: unknown }).video;
+      return { segments: Array.isArray(video) ? (video as { index: number; offset: number; duration?: number; remotePath?: string }[]) : [] };
+    },
+    signUrl: async (path, expires) => {
+      const { data } = await admin.storage.from('videos').createSignedUrl(path, expires);
+      return data?.signedUrl ?? null;
+    },
+  };
+};

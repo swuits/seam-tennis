@@ -1,0 +1,151 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { PointPrompt } from '@/components/match/PointPrompt';
+import { Scoreboard } from '@/components/match/Scoreboard';
+import { ScoringPad } from '@/components/match/ScoringPad';
+import { Recorder } from '@/components/recorder/Recorder';
+import { Button } from '@/components/ui/Button';
+import { currentServer } from '@/domain/scoring';
+import { useLiveMatch } from '@/features/live/useLiveMatch';
+import { useAppStore } from '@/store/useAppStore';
+import { useTheme } from '@/theme';
+
+const confirm = (title: string, message: string, onYes: () => void): void => {
+  if (Platform.OS === 'web') {
+    // eslint-disable-next-line no-alert
+    if (window.confirm(`${title}\n\n${message}`)) onYes();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Yes', onPress: onYes },
+  ]);
+};
+
+export default function LiveMatch() {
+  const t = useTheme();
+  const { id, record } = useLocalSearchParams<{ id: string; record?: string }>();
+  const [recordVideo] = useState(record !== '0');
+  const [recording, setRecording] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const live = useLiveMatch(id, recording);
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height && width > 700;
+
+  if (!live.match || !live.result) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg, padding: 20 }}>
+        <Text style={t.type.title}>Match not found</Text>
+        <Button label="Go home" onPress={() => router.replace('/')} />
+      </SafeAreaView>
+    );
+  }
+
+  const { match, result, names } = live;
+  const state = result.state;
+  const finished = Boolean(state.winner);
+
+  const finish = (): void => {
+    setRecording(false);
+    useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: m.status === 'live' && !state.winner ? 'abandoned' : 'finished', updatedAt: new Date().toISOString() }));
+    // Give the recorder a moment to flush the last segment.
+    setTimeout(() => router.replace(`/match/${match.id}`), 600);
+  };
+
+  const voiceLabel = {
+    off: null,
+    starting: 'Starting voice…',
+    listening: `🎙 Listening${live.voice.lastHeard ? ` · heard “${live.voice.lastHeard}”` : ''}`,
+    unavailable: 'Voice scoring is not available on this device',
+    denied: 'Microphone permission needed for voice scoring',
+    error: 'Voice scoring paused',
+  }[live.voice.status];
+
+  const camera = (
+    <Recorder
+      ownerId={match.id}
+      recordVideo={recordVideo}
+      active={recording && !finished}
+      clockStartMs={live.clockStartMs}
+      nextSegmentIndex={match.video.length ? Math.max(...match.video.map((v) => v.index)) + 1 : 0}
+      onSegment={live.onSegment}
+      onStrike={live.onStrike}
+      onLevel={live.setLevel}
+      onError={setError}
+      style={landscape ? { flex: 1 } : { height: Math.min(260, height * 0.3) }}
+    />
+  );
+
+  const controls = (
+    <View style={{ gap: 12 }}>
+      <Scoreboard state={state} format={match.format} names={names} />
+      {live.pending && !finished ? (
+        <PointPrompt detected={live.pending} names={names} onWinner={(s) => live.scorePoint(s, {}, live.pending)} onDismiss={live.dismissPending} />
+      ) : finished ? (
+        <View style={{ gap: 10 }}>
+          <Text accessibilityRole="header" style={t.type.title}>
+            {state.winner === 'me' ? 'You won! 🎾' : `${names.opp} wins`}
+          </Text>
+          <Button label="See stats & replay" variant="ball" size="lg" onPress={finish} />
+          <Button label="Undo last point" variant="secondary" onPress={live.undo} />
+        </View>
+      ) : (
+        <ScoringPad
+          names={names}
+          server={currentServer(state)}
+          detailed={live.settings.detailedTagging}
+          onPoint={(w, d) => live.scorePoint(w, d)}
+          onUndo={live.undo}
+          canUndo={match.points.length > 0}
+        />
+      )}
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }}>
+      <View style={styles.topBar}>
+        <Pressable accessibilityRole="button" accessibilityLabel="End match" onPress={() => confirm('End this match?', finished ? 'Save and see your stats.' : 'The score so far is saved.', finish)} style={[styles.topBtn, { minHeight: t.minTouch }]}>
+          <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text }}>End</Text>
+        </Pressable>
+        <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={recording ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : 'Paused'}>
+          <View style={[styles.recDot, { backgroundColor: recording && !finished ? t.color.recording : t.color.textMuted }]} />
+          <Text style={[t.type.label, { color: t.color.text }]}>{recording && !finished ? (live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening') : 'Paused'}</Text>
+          {live.settings.autoDetectPoints && recording ? (
+            <View style={[styles.level, { backgroundColor: t.color.surfaceAlt }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <View style={{ width: `${Math.round(live.level * 100)}%`, height: '100%', backgroundColor: t.color.ball }} />
+            </View>
+          ) : null}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={recording ? 'Pause recording' : 'Resume recording'}
+          onPress={() => setRecording((r) => !r)}
+          style={[styles.topBtn, { minHeight: t.minTouch }]}
+        >
+          <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text }}>{recording ? 'Pause' : 'Resume'}</Text>
+        </Pressable>
+      </View>
+
+      {error ? <Text style={[t.type.small, { color: t.color.danger, paddingHorizontal: 16 }]}>{error}</Text> : null}
+      {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
+      {live.secondServe ? <Text style={[t.type.label, { color: t.color.opp, paddingHorizontal: 16 }]}>Second serve</Text> : null}
+
+      <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
+        {recordVideo ? <View style={landscape ? { flex: 1.3 } : null}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
+        <View style={landscape ? { flex: 1 } : { flex: 1, justifyContent: 'flex-end' }}>{controls}</View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
+  topBtn: { paddingHorizontal: 14, justifyContent: 'center' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recDot: { width: 10, height: 10, borderRadius: 5 },
+  level: { width: 48, height: 6, borderRadius: 3, overflow: 'hidden' },
+  body: { flex: 1, padding: 16, gap: 16 },
+});

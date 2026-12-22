@@ -1,0 +1,97 @@
+import { bearer, DetectDeps, handleDetect, handleShareVideo, pathBelongsTo } from '../_lib/core';
+
+const USER = '11111111-2222-3333-4444-555555555555';
+const MATCH = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const SR = 16000;
+
+/** Two rallies of strikes inside one segment. */
+function pcmWithRallies(): Float32Array {
+  const out = new Float32Array(SR * 60);
+  let s = 7;
+  for (let i = 0; i < out.length; i++) {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    out[i] = (s / 2147483648 - 0.5) * 0.01;
+  }
+  const strikes = [5, 6.3, 7.5, 8.8, 35, 36.2, 37.4];
+  strikes.forEach((t) => {
+    const start = Math.round(t * SR);
+    for (let i = 0; i < SR * 0.03; i++) out[start + i] += Math.sin(i * 1.7) * 0.8 * Math.exp(-i / (SR * 0.004));
+  });
+  return out;
+}
+
+const deps = (overrides: Partial<DetectDeps> = {}): DetectDeps => ({
+  verifyUser: async (tok) => (tok === 'good' ? USER : null),
+  download: async () => new Uint8Array([1, 2, 3]),
+  decodeAudio: async () => pcmWithRallies(),
+  ...overrides,
+});
+
+const body = (paths: string[]) => ({ segments: paths.map((path, i) => ({ path, offset: i * 120 })) });
+
+describe('auth helpers', () => {
+  test('bearer parsing', () => {
+    expect(bearer('Bearer abc')).toBe('abc');
+    expect(bearer('bearer  xyz ')).toBe('xyz');
+    expect(bearer('Basic abc')).toBeNull();
+    expect(bearer(null)).toBeNull();
+  });
+
+  test('paths must be inside the caller folder', () => {
+    expect(pathBelongsTo(`${USER}/${MATCH}/seg-0.mp4`, USER)).toBe(true);
+    expect(pathBelongsTo(`${USER}/${MATCH}/seg-12.webm`, USER.toUpperCase())).toBe(true);
+    expect(pathBelongsTo(`${MATCH}/${MATCH}/seg-0.mp4`, USER)).toBe(false);
+    expect(pathBelongsTo(`${USER}/../${MATCH}/seg-0.mp4`, USER)).toBe(false);
+    expect(pathBelongsTo(`${USER}/${MATCH}/seg-0.exe`, USER)).toBe(false);
+  });
+});
+
+describe('handleDetect', () => {
+  test('rejects missing or bad tokens', async () => {
+    expect((await handleDetect(null, body([]), deps())).status).toBe(401);
+    expect((await handleDetect('Bearer bad', body([`${USER}/${MATCH}/seg-0.mp4`]), deps())).status).toBe(401);
+  });
+
+  test('rejects invalid bodies and other users\' files', async () => {
+    expect((await handleDetect('Bearer good', { segments: [] }, deps())).status).toBe(400);
+    expect((await handleDetect('Bearer good', 'nope', deps())).status).toBe(400);
+    const other = await handleDetect('Bearer good', body([`${MATCH}/${MATCH}/seg-0.mp4`]), deps());
+    expect(other.status).toBe(403);
+  });
+
+  test('finds points and offsets them by segment', async () => {
+    const res = await handleDetect('Bearer good', body([`${USER}/${MATCH}/seg-0.mp4`, `${USER}/${MATCH}/seg-1.mp4`]), deps());
+    expect(res.status).toBe(200);
+    const { points, strikes } = res.body as { points: { startT: number }[]; strikes: number };
+    expect(strikes).toBe(14);
+    expect(points).toHaveLength(4);
+    expect(points[2].startT).toBeCloseTo(120 + 5 - 1.5, 1);
+  });
+
+  test('reports download failures', async () => {
+    const res = await handleDetect('Bearer good', body([`${USER}/${MATCH}/seg-0.mp4`]), deps({ download: async () => Promise.reject(new Error('gone')) }));
+    expect(res.status).toBe(502);
+  });
+});
+
+describe('handleShareVideo', () => {
+  const shareDeps = {
+    findShared: async (tok: string) =>
+      tok === 'a'.repeat(32)
+        ? { segments: [{ index: 0, offset: 0, remotePath: 'x/y/seg-0.mp4' }, { index: 1, offset: 120 }] }
+        : null,
+    signUrl: async (p: string) => `https://signed.example/${p}`,
+  };
+
+  test('validates the token format', async () => {
+    expect((await handleShareVideo(null, shareDeps)).status).toBe(400);
+    expect((await handleShareVideo('short', shareDeps)).status).toBe(400);
+    expect((await handleShareVideo("'; drop table", shareDeps)).status).toBe(400);
+  });
+
+  test('404 for unknown links, signed URLs for backed-up segments only', async () => {
+    expect((await handleShareVideo('b'.repeat(32), shareDeps)).status).toBe(404);
+    const res = await handleShareVideo('a'.repeat(32), shareDeps);
+    expect(res.body).toEqual({ segments: [{ index: 0, offset: 0, duration: undefined, url: 'https://signed.example/x/y/seg-0.mp4' }] });
+  });
+});

@@ -1,0 +1,129 @@
+<p align="center">
+  <img src="assets/og-image.png" alt="Seam — Record. Score. Replay every point." width="640" />
+</p>
+
+# Seam
+
+**Record your tennis matches and practice, keep score hands-free, and replay every point without the dead time.**
+One codebase for **iPhone, Android and the web**, built with Expo (React Native). Accounts, sync and coach sharing run on Supabase. The web app and API are hosted on Vercel.
+
+---
+
+## What it does
+
+| | Feature | Notes |
+|---|---|---|
+| 🎥 | **Crash-proof recording** | Video is saved in 2-minute segments (phones) or 1-second chunks (web). A crash, call or dead battery never loses the match. Interrupted web recordings are recovered automatically. |
+| 🔊 | **Automatic point detection** | Listens for ball strikes. When the court goes quiet after a rally, Seam asks **"Who won?"**. First-serve faults are folded into the next point. Live in the browser; on phones it runs on the recorded video. |
+| 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo", "what's the score". Works on iOS, Android and Chrome/Edge/Safari. |
+| 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
+| 🎾 | **Complete tennis scoring** | Deuce/advantage or no-ad, tiebreaks, 10-point match tiebreak, short sets, best of 1/3/5, advantage final set, correct serve rotation and change of ends. |
+| ✏️ | **Edit any point** | The score is never stored, only replayed from the point list, so fixing a wrong call or inserting a forgotten point is always safe. (A top complaint about SwingVision.) |
+| 📊 | **Stats** | 1st serve %, points won on 1st/2nd serve, return points, break points won/saved, aces, double faults, winners, forced/unforced errors, longest streak, rally length, time in play. |
+| 📈 | **Momentum chart** | Running point difference with set markers, plus a text summary for screen readers. |
+| ⏭️ | **Skip dead time** | Replays only the points. Filter to *my winners*, *break/set points*, *long rallies* or *points I lost*. |
+| 🔍 | **Line-call review** | Frame-by-frame stepping, 0.25×–2× playback and 2×/3× zoom. |
+| ⚡ | **Shot speed** | Mark the contact frame and the bounce frame; Seam estimates the speed off the racket with a ±1 frame range. |
+| 📝 | **Coach links** | Share a private link. Your coach watches with the live score overlay and pins notes to exact moments, with no account needed. |
+| 🤝 | **Head to head** | Record, sets and your serve/return/break numbers against every opponent. |
+| 🏋️ | **Practice mode** | 12 drill templates with targets, big Make/Miss buttons, "in"/"out" by voice, streaks, rolling percentages, optional video. |
+| 🎯 | **Weekly goals & streaks** | Minutes on court, matches per week and first-serve target. |
+| ☁️ | **Local-first + sync** | Works fully offline with no account. Sign in to back up video and sync across devices. |
+
+### Accessibility
+
+Accessibility was part of the design from the start:
+
+- Every control has a screen-reader role, label and state (VoiceOver, TalkBack and browser readers). The scoreboard reads as one sentence, not a grid of numbers.
+- **Large-button mode** gives 64pt targets and 1.5× scoring buttons. Normal targets are at least 48pt.
+- **High-contrast theme** (AAA, black/yellow/cyan) is readable in direct sun. Light and dark themes meet AA.
+- You and your opponent are distinguished by **label and position**, never by colour alone.
+- **Hands-free play**: voice commands, spoken score and haptic feedback for points, games and sets.
+- Respects the system text size, with an option to reduce motion.
+- Automated axe (WCAG 2 A/AA) checks run in the E2E suite.
+
+---
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env.local          # add your Supabase URL + publishable key (optional)
+npm run web                         # browser
+npm run ios   # or: npm run android # needs a development build (see below)
+```
+
+Without Supabase variables, Seam runs fully offline and hides the account features.
+
+### Phones
+
+Seam uses native modules (camera, speech recognition), so it runs in a **development build** rather than Expo Go:
+
+```bash
+npx eas-cli@latest build --profile development --platform ios     # or android
+npx expo start --dev-client
+```
+
+Store builds use `eas build --profile production` and `eas submit`.
+
+### Tests
+
+```bash
+npm test               # unit + API tests (Jest)
+npm run test:coverage  # with coverage report (80% threshold)
+npm run typecheck
+npm run build:web && npm run e2e   # Playwright: mobile + desktop, fake camera/mic, axe audits
+```
+
+---
+
+## How point detection works
+
+```
+mic ──► high-pass 1 kHz ──► 10 ms peak envelope ──► adaptive threshold (median + k·MAD)
+                                                         │
+                                         ball strikes ◄──┘
+                                                         │
+         group strikes < 4 s apart ──► rally ──► quiet for 4 s ──► "Point over — who won?"
+         lone strike + rally within 12 s ──► first-serve fault, merged into the point
+```
+
+- **Web:** runs live during recording from the same microphone stream (`src/lib/video/liveAudio.web.ts`).
+- **Phones:** the camera owns the microphone while recording. After the match, *Find points in video* sends the backed-up segments to `/api/detect-points`. The server pulls out the audio with ffmpeg and runs the **same** detector code.
+- **Tap scoring** is aligned too: each tapped point snaps to the nearest detected rally that ended just before the tap.
+
+The detector is plain TypeScript with no ML model. It is deterministic and covered by tests on synthetic court audio (`src/domain/__tests__/detection.test.ts`). Automatic ball tracking and line calls from video are planned next (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+
+---
+
+## Project layout
+
+```
+src/
+  app/                 Expo Router screens (tabs, match, practice, review, share, auth, settings)
+  domain/              Pure, tested logic: scoring, stats, speech, voice parsing, detection, video, practice
+  features/            Screen-level hooks and composites (live match, review player, sync)
+  components/          UI: scoreboard, scoring pad, charts, recorder (native + web), primitives
+  lib/                 Platform services: Supabase, auth, sync, video storage, feedback, voice
+  store/               Zustand store, persisted locally
+  theme/               Design tokens (light / dark / high contrast)
+api/                   Vercel functions (point detection, shared video) + tested core
+supabase/migrations/   Schema, RLS policies, share RPCs, storage bucket
+e2e/                   Playwright tests
+docs/                  Research, architecture, roadmap
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for data flow, security model and sync design, and [docs/RESEARCH.md](docs/RESEARCH.md) for the competitor review behind the feature set.
+
+## Environment variables
+
+| Name | Where | Purpose |
+|---|---|---|
+| `EXPO_PUBLIC_SUPABASE_URL` | app + Vercel | Supabase project URL |
+| `EXPO_PUBLIC_SUPABASE_KEY` | app + Vercel | Supabase **publishable** key (safe in the client; RLS protects the data) |
+| `EXPO_PUBLIC_WEB_URL` | app | Public web URL used by phones for share links and the detection API |
+| `SUPABASE_SECRET_KEY` | Vercel only | Used by `/api/share-video` to sign video URLs for share links. Never shipped to clients. |
+
+## License
+
+MIT

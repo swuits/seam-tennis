@@ -1,0 +1,123 @@
+/**
+ * Video backup to Supabase Storage, point finding on recorded video, and share links.
+ */
+import { fetch as expoFetch } from 'expo/fetch';
+import { Platform } from 'react-native';
+import { z } from 'zod';
+import { computeEnvelope, detectHits } from '@/domain/detection/hits';
+import { DetectedPoint, segmentPoints } from '@/domain/detection/points';
+import { applyDetectedTimes } from '@/domain/matchOps';
+import { Match, VideoSegment } from '@/domain/types';
+import { newShareToken } from '@/lib/id';
+import { syncNow } from '@/lib/sync';
+import { localFileFor, readSegmentBlob } from '@/lib/video/videoStore';
+import { useAppStore } from '@/store/useAppStore';
+import { requireSupabase, webBaseUrl } from '../supabase';
+
+async function userId(): Promise<string> {
+  const { data } = await requireSupabase().auth.getUser();
+  if (!data.user) throw new Error('Sign in to back up video.');
+  return data.user.id;
+}
+
+const extFor = (seg: VideoSegment): string => (seg.uri.endsWith('.mov') ? 'mov' : Platform.OS === 'web' ? 'webm' : 'mp4');
+const mimeFor = (ext: string): string => (ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4');
+
+async function uploadOne(path: string, seg: VideoSegment): Promise<void> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.storage.from('videos').createSignedUploadUrl(path, { upsert: true });
+  if (error || !data) throw new Error(`Upload could not start: ${error?.message ?? 'unknown error'}`);
+  if (Platform.OS === 'web') {
+    const blob = await readSegmentBlob(seg);
+    if (!blob) throw new Error('Video segment is missing on this device.');
+    const res = await sb.storage.from('videos').uploadToSignedUrl(path, data.token, blob, { contentType: mimeFor(extFor(seg)) });
+    if (res.error) throw new Error(`Upload failed: ${res.error.message}`);
+    return;
+  }
+  const file = localFileFor(seg);
+  if (!file) throw new Error('Video segment is missing on this device.');
+  const res = await expoFetch(data.signedUrl, { method: 'PUT', body: file, headers: { 'content-type': mimeFor(extFor(seg)) } });
+  if (!res.ok) throw new Error(`Upload failed (${res.status}).`);
+}
+
+/** Uploads every segment not yet in the cloud. Reports progress as (done, total). */
+export async function backupVideo(kind: 'match' | 'session', ownerId: string, segments: VideoSegment[], onProgress?: (done: number, total: number) => void): Promise<number> {
+  const uid = await userId();
+  const todo = segments.filter((s) => !s.remotePath);
+  let done = 0;
+  for (const seg of todo) {
+    const path = `${uid}/${ownerId}/seg-${seg.index}.${extFor(seg)}`;
+    await uploadOne(path, seg);
+    const updated = { ...seg, remotePath: path };
+    if (kind === 'match') useAppStore.getState().addMatchSegment(ownerId, updated);
+    else useAppStore.getState().addSessionSegment(ownerId, updated);
+    onProgress?.(++done, todo.length);
+  }
+  return done;
+}
+
+export async function signedUrl(path: string): Promise<string | null> {
+  const { data } = await requireSupabase().storage.from('videos').createSignedUrl(path, 60 * 60);
+  return data?.signedUrl ?? null;
+}
+
+const detectResponse = z.object({
+  points: z.array(z.object({ startT: z.number(), endT: z.number(), hits: z.number(), rallyEstimate: z.number(), confidence: z.number(), hadFault: z.boolean() })),
+});
+
+/** Decode a segment's audio in the browser and find points locally (no upload needed). */
+async function detectInBrowser(segments: VideoSegment[]): Promise<DetectedPoint[]> {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = new Ctx({ sampleRate: 16000 });
+  const hits: number[] = [];
+  try {
+    for (const seg of [...segments].sort((a, b) => a.offset - b.offset)) {
+      const blob = await readSegmentBlob(seg);
+      if (!blob) continue;
+      const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+      const env = computeEnvelope(audio.getChannelData(0), audio.sampleRate);
+      detectHits(env).forEach((h) => hits.push(h + seg.offset));
+    }
+  } finally {
+    ctx.close().catch(() => undefined);
+  }
+  return segmentPoints(hits);
+}
+
+/** Phones: the server extracts the audio with ffmpeg and runs the same detector. */
+async function detectOnServer(segments: VideoSegment[]): Promise<DetectedPoint[]> {
+  const sb = requireSupabase();
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Sign in so Seam can analyse your video.');
+  const missing = segments.filter((s) => !s.remotePath);
+  if (missing.length) throw new Error('Back up the video first, then find points.');
+  const res = await fetch(`${webBaseUrl()}/api/detect-points`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session.access_token}` },
+    body: JSON.stringify({ segments: segments.map((s) => ({ path: s.remotePath, offset: s.offset })) }),
+  });
+  if (!res.ok) throw new Error(res.status === 401 ? 'Please sign in again.' : `Point detection failed (${res.status}).`);
+  return detectResponse.parse(await res.json()).points;
+}
+
+export async function findPointsInVideo(match: Match): Promise<{ detected: number; applied: number }> {
+  const detected = Platform.OS === 'web' ? await detectInBrowser(match.video) : await detectOnServer(match.video);
+  const before = match.points.filter((p) => p.startT !== undefined).length;
+  let applied = 0;
+  useAppStore.getState().mutateMatch(match.id, (m) => {
+    const next = applyDetectedTimes(m, detected);
+    applied = next.points.filter((p) => p.startT !== undefined).length - before;
+    return next;
+  });
+  return { detected: detected.length, applied };
+}
+
+export async function createShareLink(match: Match): Promise<string> {
+  await userId();
+  const token = match.shareToken ?? newShareToken();
+  if (!match.shareToken) {
+    useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, shareToken: token, updatedAt: new Date().toISOString() }));
+  }
+  await syncNow();
+  return `${webBaseUrl()}/share/${token}`;
+}
