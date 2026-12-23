@@ -149,3 +149,21 @@ describe('worker status', () => {
     expect(describeWorker(workerState(null, now))).toBe('Worker offline — it has never connected');
   });
 });
+
+describe('shotsByPoint serve sanity check', () => {
+  const { shotsByPoint: byPoint } = jest.requireActual('../vision') as typeof import('../vision');
+  const match = { format: DEFAULT_FORMAT, firstServer: 'me' as const, points: [{ id: 'a', winner: 'me' as const, startT: 0, endT: 8 }] };
+  const deep = bounce(1.5, -0.1, -10.5); // deep in the far half: wrong for a serve
+
+  test('first bounce played by the receiver is a rally ball, not an out serve', () => {
+    const shots = [{ t: 0.3, side: 'near' as const }, { t: 1.9, side: 'far' as const }];
+    const r = byPoint(match, { bounces: [deep], shots });
+    expect(r[0].bounces[0].kind).toBe('rally');
+    expect(r[0].bounces[0].call.call).toBe('in');
+    expect(r[0].serveSpeedKmh).toBeNull();
+  });
+
+  test('without contradicting shots it is still judged as a serve', () => {
+    expect(byPoint(match, { bounces: [deep], shots: [{ t: 0.3, side: 'near' as const }] })[0].bounces[0].kind).toBe('serve');
+  });
+});

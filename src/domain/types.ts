@@ -61,6 +61,8 @@ export interface Point {
   rallyLength?: number;
   /** True when the point boundaries were proposed by the automatic point detector. */
   autoDetected?: boolean;
+  /** Set when Seam Vision decided the winner: how, and how sure it was (0..1). */
+  auto?: { method: string; confidence: number };
   note?: string;
 }
 

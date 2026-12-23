@@ -131,7 +131,7 @@ export default function NewMatch() {
       <Field label="Court / location (optional)" value={location} onChangeText={setLocation} placeholder="e.g. Riverside courts" />
 
       <Text style={[t.type.small, { marginBottom: 12 }]}>
-        Tip: lean the phone on the fence behind the baseline, landscape, with the whole court in view.
+        Tip: lean the phone on the fence behind the baseline, landscape, with the whole court in view. You can also skip tapping entirely: after the match, Seam Vision can score it from the video.
       </Text>
       <Button testID="begin-match" label="Start match" variant="ball" size="lg" onPress={start} />
     </Screen>

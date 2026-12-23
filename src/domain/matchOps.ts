@@ -61,6 +61,11 @@ export function removePoint(m: Match, id: string): Match {
   return touch(m, { points: m.points.filter((p) => p.id !== id) });
 }
 
+/** Replace the whole point list (e.g. with a score generated from video). */
+export function replacePoints(m: Match, points: readonly Point[]): Match {
+  return touch(m, { points: [...points] });
+}
+
 export function insertPointAfter(m: Match, afterId: string | null, point: Point): Match {
   const idx = afterId === null ? -1 : m.points.findIndex((p) => p.id === afterId);
   if (afterId !== null && idx === -1) return m;

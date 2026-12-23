@@ -33,6 +33,7 @@ export function PointList({ match, contexts, onFlip, onDelete, onJump }: Props) 
       {match.points.map((p, i) => {
         const ctx = contexts[i];
         const tags = [
+          p.auto && p.auto.confidence < 0.6 ? 'Check this' : p.auto ? 'Scored by Seam' : null,
           ctx?.matchPointFor ? 'Match point' : ctx?.setPointFor ? 'Set point' : ctx?.isBreakPoint ? 'Break point' : null,
           p.outcome ? OUTCOME_LABEL[p.outcome] : null,
           p.rallyLength ? `${p.rallyLength} shots` : null,

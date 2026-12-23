@@ -15,6 +15,7 @@ import { useTheme } from '@/theme';
 import { serifLine } from '@/theme/tokens';
 import { CourtMap, MapBounce } from './CourtMap';
 import { WorkerStatus } from './WorkerStatus';
+import { AutoScorePanel } from './AutoScorePanel';
 
 const POLL_MS = 4000;
 
@@ -115,6 +116,8 @@ export function VisionCard({ match }: { match: Match }) {
               </View>
             ))}
           </View>
+
+          {entry.result ? <AutoScorePanel match={match} result={entry.result} /> : null}
 
           <CourtMap bounces={analysis.mapped} width={mapW} />
           <View style={styles.legend}>

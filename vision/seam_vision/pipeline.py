@@ -118,6 +118,45 @@ def _is_racket_hit(bounce: dict, players: list[dict]) -> bool:
     return False
 
 
+BOUNCE_SOUND_SEC = 0.12  # an audio strike this close to a seen bounce is the bounce, not a hit
+
+
+def attribute_shots(hits: list[float], bounces: list[dict], ball: list[list[float]], img_to_m: Optional[np.ndarray], players: list[dict]) -> list[dict]:
+    """
+    Turn audio strikes into racket shots with a hitter side ("near" = camera end, "far").
+    - Strikes coinciding with a detected bounce are bounce sounds and are dropped.
+    - The hitter is decided by which half the ball is over at contact (ball position mapped
+      through the homography; a ball in the air still lands on the correct side of the net).
+    - Fallback: the closest player silhouette to the ball. Unknown when neither is available.
+    """
+    bounce_ts = [b["t"] for b in bounces]
+    ball_ts = [b[0] for b in ball]
+    shots = []
+    for h in hits:
+        if any(abs(h - bt) <= BOUNCE_SOUND_SEC for bt in bounce_ts):
+            continue
+        side, src = None, None
+        k = min(range(len(ball_ts)), key=lambda i: abs(ball_ts[i] - h), default=None)
+        if k is not None and abs(ball_ts[k] - h) <= 0.1:
+            nx, ny = ball[k][1], ball[k][2]
+            if img_to_m is not None:
+                _, cy = apply_h(img_to_m @ _norm_matrix(), nx, ny)
+                side, src = ("near" if cy > 0 else "far"), "ball"
+            if side is None:
+                near = min(players, key=lambda p: abs(p["t"] - h), default=None)
+                if near:
+                    dists = {}
+                    for key in ("near", "far"):
+                        box = near.get(f"{key}Box")
+                        if box:
+                            cx, cyb = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                            dists[key] = math.hypot(nx - cx, ny - cyb)
+                    if dists:
+                        side, src = min(dists, key=dists.get), "player"
+        shots.append({"t": round(h, 3), "side": side, "source": src})
+    return shots
+
+
 def _speed_kmh(bounce: dict, hits: list[float], players: list[dict]) -> Optional[dict]:
     """Average speed from the hitter's feet to the bounce, using the audio hit time."""
     t_b = bounce["t"]
@@ -236,6 +275,12 @@ def analyze(
 
     norm = _norm_matrix()
     first = courts[0] if courts else None
+    ball_out = [
+        [round(i / fps + offset, 3), round(x / engine.WORK_W, 4), round(y / engine.WORK_H, 4)]
+        for i, (x, y) in enumerate(filled)
+        if x is not None
+    ]
+    shots = attribute_shots(hits, bounces, ball_out, first["img_to_m"] if first else None, players)
     result = {
         "version": VERSION,
         "source": {"fps": fps, "frames": info["frames"], "width": info["width"], "height": info["height"], "offset": offset},
@@ -247,13 +292,10 @@ def analyze(
             "keypoints": [[round(x / engine.WORK_W, 4), round(y / engine.WORK_H, 4)] for x, y in first["kps"].tolist()],
             "samples": len(courts),
         },
-        "ball": [
-            [round(i / fps + offset, 3), round(x / engine.WORK_W, 4), round(y / engine.WORK_H, 4)]
-            for i, (x, y) in enumerate(filled)
-            if x is not None
-        ],
+        "ball": ball_out,
         "bounces": bounces,
         "hits": hits,
+        "shots": shots,
         "players": players,
         "stats": {
             "ballVisiblePct": round(100 * sum(track[i][0] is not None for a, b in spans for i in range(a, min(b, len(track)))) / work, 1),
@@ -269,7 +311,7 @@ def analyze(
 def merge(parts: list[dict]) -> dict:
     """Merge per-segment results (each already offset onto the match clock)."""
     if not parts:
-        return {"version": VERSION, "court": None, "ball": [], "bounces": [], "hits": [], "players": [], "stats": {}}
+        return {"version": VERSION, "court": None, "ball": [], "bounces": [], "hits": [], "shots": [], "players": [], "stats": {}}
     court = next((p["court"] for p in parts if p.get("court")), None)
     return {
         "version": VERSION,
@@ -277,6 +319,7 @@ def merge(parts: list[dict]) -> dict:
         "ball": [b for p in parts for b in p["ball"]],
         "bounces": [b for p in parts for b in p["bounces"]],
         "hits": [h for p in parts for h in p["hits"]],
+        "shots": [x for p in parts for x in p.get("shots", [])],
         "players": [x for p in parts for x in p["players"]],
         "segments": [p["source"] for p in parts],
         "stats": {

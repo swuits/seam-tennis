@@ -109,3 +109,24 @@ def test_worker_windows_and_path_validation():
     assert not _valid_path("u2/m1/seg-0.mp4", "u1")
     assert not _valid_path("u1/../x/seg-0.mp4", "u1")
     assert not _valid_path("u1/m1/vision.json", "u1")
+
+
+def test_attribute_shots_drops_bounce_sounds_and_assigns_sides():
+    from seam_vision.pipeline import attribute_shots
+
+    # Identity-ish homography on normalised coords: court y = (ny - 0.5) * 24 (near half at the bottom).
+    img_to_m_work = np.array([[1 / 1280 * 10, 0, -5], [0, 1 / 720 * 24, -12], [0, 0, 1]])
+    bounces = [{"t": 2.0}]
+    ball = [[1.0, 0.5, 0.8], [2.0, 0.5, 0.3], [3.0, 0.5, 0.2]]
+    shots = attribute_shots([1.0, 2.05, 3.0, 9.0], bounces, ball, img_to_m_work, [])
+    assert [s["t"] for s in shots] == [1.0, 3.0, 9.0]  # 2.05 is the bounce sound
+    assert shots[0]["side"] == "near" and shots[1]["side"] == "far"
+    assert shots[2]["side"] is None  # no ball nearby, no players
+
+
+def test_attribute_shots_falls_back_to_nearest_player():
+    from seam_vision.pipeline import attribute_shots
+
+    players = [{"t": 1.0, "nearBox": [0.4, 0.7, 0.5, 0.95], "farBox": [0.45, 0.1, 0.5, 0.25]}]
+    shots = attribute_shots([1.0], [], [[1.0, 0.47, 0.18]], None, players)
+    assert shots[0] == {"t": 1.0, "side": "far", "source": "player"}

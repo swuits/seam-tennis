@@ -44,6 +44,8 @@ export interface VisionResult {
   ball: [number, number, number][];
   bounces: VisionBounce[];
   hits: number[];
+  /** Racket shots with the hitter's end (audio strikes minus bounce sounds). */
+  shots?: { t: number; side: 'near' | 'far' | null }[];
   players: VisionPlayers[];
   segments?: { width: number; height: number; offset: number }[];
   stats: { processingSec?: number; ballVisiblePct?: number };
@@ -98,7 +100,7 @@ export interface PointShots {
 /** Deuce court when an even number of points have been played in the current game / tiebreak. */
 const isDeuceCourt = (gamePointsBefore: number): boolean => gamePointsBefore % 2 === 0;
 
-export function shotsByPoint(match: Pick<Match, 'format' | 'firstServer' | 'points'>, vision: Pick<VisionResult, 'bounces'>): PointShots[] {
+export function shotsByPoint(match: Pick<Match, 'format' | 'firstServer' | 'points'>, vision: Pick<VisionResult, 'bounces' | 'shots'>): PointShots[] {
   const { history } = replay(match.format, match.firstServer, match.points);
   const used = new Set<number>();
   return match.points.flatMap((p, i) => {
@@ -113,13 +115,21 @@ export function shotsByPoint(match: Pick<Match, 'format' | 'firstServer' | 'poin
     const first = inPoint[0].b;
     const serverNear = first.court[1] < 0; // the serve lands on the half away from the server
     const deuce = isDeuceCourt(gamePointsBefore);
+    // Same sanity check as auto-scoring: if the receiver played the first ball, or the
+    // server hit again almost immediately, the first bounce was a rally ball, not a serve.
+    const receiver = serverNear ? 'far' : 'near';
+    const server = serverNear ? 'near' : 'far';
+    const shots = (vision.shots ?? []).filter((x) => x.t > first.t - 0.05 && x.t <= (p.endT as number) + 0.5);
+    const nextServer = shots.find((x) => x.side === server);
+    const firstIsServe =
+      !shots.some((x) => x.side === receiver && x.t < (nextServer?.t ?? Infinity)) && !(nextServer && nextServer.t - first.t < 2.5);
     const bounces = inPoint.map(({ b }, k) => {
-      const kind: 'serve' | 'rally' = k === 0 ? 'serve' : 'rally';
+      const kind: 'serve' | 'rally' = k === 0 && firstIsServe ? 'serve' : 'rally';
       const call = kind === 'serve' ? serveCall(b.court[0], b.court[1], serverNear, deuce) : rallyCall(b.court[0], b.court[1]);
       return { ...b, kind, call };
     });
     const last = bounces[bounces.length - 1];
-    return [{ pointIndex: i, bounces, serveSpeedKmh: first.speed?.kmh ?? null, endedOut: last.call.call === 'out' }];
+    return [{ pointIndex: i, bounces, serveSpeedKmh: firstIsServe ? (first.speed?.kmh ?? null) : null, endedOut: last.call.call === 'out' }];
   });
 }
 
