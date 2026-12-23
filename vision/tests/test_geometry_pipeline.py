@@ -172,3 +172,36 @@ def test_keep_awake_and_requeue(monkeypatch):
     q = Q()
     assert worker.requeue_orphans(q) == 2
     assert ("update", "queued") in q.calls and ("eq", "status", "running") in q.calls
+
+
+def test_retry_survives_network_blips(monkeypatch):
+    from seam_vision import worker
+
+    monkeypatch.setattr(worker, "_nap", lambda s: None)
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise ConnectionError("nodename nor servname provided")
+        return "ok"
+
+    assert worker.retry(flaky, "test") == "ok" and calls["n"] == 3
+
+    def always_down():
+        raise ConnectionError("down")
+
+    with pytest.raises(ConnectionError):
+        worker.retry(always_down, "test", max_total_sec=5)
+
+
+def test_progress_update_failure_is_not_fatal(monkeypatch):
+    from seam_vision import worker
+
+    monkeypatch.setattr(worker, "heartbeat", lambda *a, **k: None)
+
+    class Down:
+        def table(self, *_):
+            raise ConnectionError("offline")
+
+    worker._update(Down(), "job", progress=0.5)  # must not raise

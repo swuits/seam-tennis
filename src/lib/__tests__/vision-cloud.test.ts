@@ -16,8 +16,11 @@ jest.mock('@/lib/supabase', () => ({
   }),
 }));
 
+const mockBackup = jest.fn();
+jest.mock('@/lib/cloud/videoCloud', () => ({ backupVideo: (...a: unknown[]) => mockBackup(...a) }));
+
 // eslint-disable-next-line import/first
-import { loadBallTrack, rallyWindows, refreshVision, requestVision } from '@/lib/cloud/vision';
+import { analyseMatch, applyAutoScoreIfUnscored, loadBallTrack, rallyWindows, refreshVision, requestVision, shouldAutoAnalyse, visionBackgroundPass } from '@/lib/cloud/vision';
 
 const match = (extra: Partial<Match> = {}): Match => ({
   id: 'm1',
@@ -98,5 +101,88 @@ describe('requestVision / refreshVision', () => {
     mockSelectJob.mockResolvedValue({ data: null, error: null });
     await refreshVision('m1');
     expect(useAppStore.getState().vision.m1.status).toBe('error');
+  });
+});
+
+describe('automatic analysis and scoring', () => {
+  const seed = (m: Match) => useAppStore.getState().applyRemote({ matches: [m] });
+
+  // An ace from the near end: serve lands in the far deuce box and is never returned.
+  const aceResult = {
+    ...result,
+    bounces: [{ t: 10.6, img: [0.5, 0.5], court: [-2, -4], rallyCall: 'in', marginM: 1, speed: null }],
+    shots: [{ t: 10, side: 'near' }],
+    hits: [10, 10.6],
+  };
+
+  test('shouldAutoAnalyse only for finished matches with fully saved video', () => {
+    const m = match();
+    expect(shouldAutoAnalyse(m, undefined, true)).toBe(true);
+    expect(shouldAutoAnalyse(m, undefined, false)).toBe(false);
+    expect(shouldAutoAnalyse({ ...m, status: 'live' }, undefined, true)).toBe(false);
+    expect(shouldAutoAnalyse({ ...m, video: [{ index: 0, uri: 'x', offset: 0 }] }, undefined, true)).toBe(false); // still saving
+    expect(shouldAutoAnalyse({ ...m, video: [] }, undefined, true)).toBe(false);
+    expect(shouldAutoAnalyse(m, { status: 'done', progress: 1 }, true)).toBe(false);
+    expect(shouldAutoAnalyse(m, { status: 'idle', progress: 0 }, true)).toBe(true);
+  });
+
+  test('analyseMatch uploads first, then queues', async () => {
+    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }] }));
+    mockBackup.mockImplementation(async (_k: string, id: string, segs: { index: number; offset: number; duration: number }[], onProgress: (d: number, n: number) => void) => {
+      useAppStore.getState().addMatchSegment(id, { ...segs[0], uri: 'file://a', remotePath: 'u1/m1/seg-0.mov' });
+      onProgress(1, 1);
+      return 1;
+    });
+    mockInsert.mockResolvedValue({ data: { id: 'job9' }, error: null });
+    await analyseMatch('m1');
+    expect(mockBackup).toHaveBeenCalled();
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', jobId: 'job9' });
+  });
+
+  test('upload failures are shown on the match', async () => {
+    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }] }));
+    mockBackup.mockRejectedValue(new Error('Video part 1 is 63 MB, over the 50 MB upload limit.'));
+    await expect(analyseMatch('m1')).rejects.toThrow('63 MB');
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'error', message: expect.stringContaining('63 MB') });
+  });
+
+  test('the score is filled in automatically for an unscored match', async () => {
+    seed(match());
+    useAppStore.getState().setVision('m1', { jobId: 'j', status: 'running' });
+    mockSelectJob.mockResolvedValue({ data: { id: 'j', status: 'done', progress: 1, message: 'ok', result_path: 'p' }, error: null });
+    mockDownload.mockResolvedValue({ data: { text: async () => JSON.stringify(aceResult) }, error: null });
+    await refreshVision('m1');
+    const pts = useAppStore.getState().matches.m1.points;
+    expect(pts).toHaveLength(1);
+    expect(pts[0]).toMatchObject({ winner: 'me', outcome: 'ace', auto: { method: 'ace' } });
+  });
+
+  test('never overwrites a score you entered', () => {
+    seed(match({ points: [{ id: 'mine', winner: 'opp', startT: 9, endT: 12 }] }));
+    useAppStore.getState().setVision('m1', { status: 'done', result: aceResult as never });
+    expect(applyAutoScoreIfUnscored('m1')).toBe(0);
+    expect(useAppStore.getState().matches.m1.points).toEqual([{ id: 'mine', winner: 'opp', startT: 9, endT: 12 }]);
+    expect(applyAutoScoreIfUnscored('missing')).toBe(0);
+  });
+
+  test('background pass refreshes active jobs and starts one new analysis', async () => {
+    seed(match({ id: 'm1' }));
+    seed(match({ id: 'm2', createdAt: '2' }));
+    useAppStore.getState().setVision('m2', { jobId: 'j2', status: 'running' });
+    mockSelectJob.mockResolvedValue({ data: { id: 'j2', status: 'running', progress: 0.5, message: 'Tracking', result_path: null }, error: null });
+    mockInsert.mockResolvedValue({ data: { id: 'j1' }, error: null });
+    await visionBackgroundPass();
+    expect(useAppStore.getState().vision.m2).toMatchObject({ status: 'running', progress: 0.5 });
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', jobId: 'j1' });
+  });
+});
+
+describe('no double analysis', () => {
+  test('two simultaneous triggers queue only one job', async () => {
+    useAppStore.getState().applyRemote({ matches: [match()] });
+    mockInsert.mockResolvedValue({ data: { id: 'only' }, error: null });
+    await Promise.all([analyseMatch('m1'), analyseMatch('m1'), visionBackgroundPass()]);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', jobId: 'only' });
   });
 });

@@ -14,7 +14,7 @@ import { VisionResult } from '@/domain/vision';
 /** Seam Vision state for one match. The full ball track is not persisted (see lib/cloud/vision). */
 export interface VisionEntry {
   jobId?: string;
-  status: 'idle' | 'queued' | 'running' | 'done' | 'error';
+  status: 'idle' | 'uploading' | 'queued' | 'running' | 'done' | 'error';
   progress: number;
   message?: string;
   resultPath?: string;
@@ -38,6 +38,8 @@ export interface Settings {
   /** Ask for serve/outcome details after each point. */
   detailedTagging: boolean;
   reduceMotion: boolean;
+  /** Upload and analyse matches with video automatically when they end. */
+  autoAnalyse: boolean;
   onboarded: boolean;
 }
 
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoDetectPoints: true,
   detailedTagging: false,
   reduceMotion: false,
+  autoAnalyse: true,
   onboarded: false,
 };
 

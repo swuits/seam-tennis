@@ -8,8 +8,8 @@ import { Match } from '@/domain/types';
 import { formatClock } from '@/domain/video';
 import { shotsByPoint, summarizeVision } from '@/domain/vision';
 import { useAuth } from '@/lib/auth';
-import { backupVideo } from '@/lib/cloud/videoCloud';
-import { refreshVision, requestVision } from '@/lib/cloud/vision';
+import { analyseMatch, refreshVision, shouldAutoAnalyse } from '@/lib/cloud/vision';
+import { isCloudEnabled } from '@/lib/supabase';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { serifLine } from '@/theme/tokens';
@@ -29,13 +29,22 @@ export function VisionCard({ match }: { match: Match }) {
   const { width } = useWindowDimensions();
   const mapW = Math.min(width - 72, 300);
 
-  const active = entry?.status === 'queued' || entry?.status === 'running';
+  const autoAnalyse = useAppStore((s) => s.settings.autoAnalyse);
+  const active = entry?.status === 'queued' || entry?.status === 'running' || entry?.status === 'uploading';
+  const polling = entry?.status === 'queued' || entry?.status === 'running';
+  // Start automatically when you open a finished match that hasn't been analysed yet.
   useEffect(() => {
-    if (!active) return;
+    if (!session || !isCloudEnabled) return;
+    if (shouldAutoAnalyse(match, entry, autoAnalyse)) analyseMatch(match.id).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, match.id, match.status, match.video.length, autoAnalyse]);
+
+  useEffect(() => {
+    if (!polling) return;
     const id = setInterval(() => refreshVision(match.id).catch(() => undefined), POLL_MS);
     refreshVision(match.id).catch(() => undefined);
     return () => clearInterval(id);
-  }, [active, match.id]);
+  }, [polling, match.id]);
 
   const analysis = useMemo(() => {
     const result = entry?.result;
@@ -55,8 +64,7 @@ export function VisionCard({ match }: { match: Match }) {
     setBusy(true);
     setError(null);
     try {
-      if (match.video.some((v) => !v.remotePath)) await backupVideo('match', match.id, match.video);
-      await requestVision(useAppStore.getState().matches[match.id] ?? match);
+      await analyseMatch(match.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the analysis.');
     } finally {
@@ -81,8 +89,11 @@ export function VisionCard({ match }: { match: Match }) {
       {!entry || entry.status === 'idle' || entry.status === 'error' ? (
         <View style={{ gap: 10 }}>
           <Text style={t.type.small}>
-            Tracks the ball, finds the court and every bounce, then makes line calls and estimates shot speed. Runs on your Seam Vision worker.
+            Tracks the ball, finds the court and every bounce, then scores the match, makes line calls and estimates shot speed. Runs on your Seam Vision worker.
           </Text>
+          {!session ? (
+            <Text style={[t.type.small, { color: t.color.text }]}>Sign in and Seam will upload and score your matches automatically when they end.</Text>
+          ) : null}
           {entry?.status === 'error' ? <Text style={[t.type.small, { color: t.color.danger }]}>{entry.message}</Text> : null}
           {error ? <Text style={[t.type.small, { color: t.color.danger }]}>{error}</Text> : null}
           <Button label={entry?.status === 'error' ? 'Try again' : 'Analyse this match'} loading={busy} onPress={session ? start : () => router.push('/auth')} />
@@ -93,7 +104,11 @@ export function VisionCard({ match }: { match: Match }) {
         <View style={{ gap: 8 }} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Analysis ${Math.round((entry?.progress ?? 0) * 100)} percent. ${entry?.message ?? ''}`}>
           <Text style={t.type.body}>{entry?.message ?? 'Working…'}</Text>
           <GrowBar pct={entry?.progress ?? 0} color={t.color.text} track={t.color.surfaceAlt} />
-          <Text style={t.type.small}>You can leave this screen; results appear here when they're ready.</Text>
+          <Text style={t.type.small}>
+            {entry?.status === 'uploading'
+              ? 'Keep Seam open until the upload finishes.'
+              : 'You can leave this screen. If you didn\'t keep score, Seam fills it in when the analysis is done.'}
+          </Text>
         </View>
       ) : null}
 

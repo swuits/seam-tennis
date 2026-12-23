@@ -41,6 +41,7 @@ export default function Settings() {
       <Section title="Scoring">
         <ToggleRow label="Voice commands" hint="“My point”, “their point”, “fault”, “undo”, “what's the score”" value={s.voiceCommands} onChange={(v) => set({ voiceCommands: v })} />
         <ToggleRow label="Detect when points end" hint="Listens for ball strikes and asks who won" value={s.autoDetectPoints} onChange={(v) => set({ autoDetectPoints: v })} />
+        <ToggleRow label="Score matches from video automatically" hint="When a match with video ends, upload it and let Seam Vision fill in the score (needs an account and the worker on your Mac)" value={s.autoAnalyse} onChange={(v) => set({ autoAnalyse: v })} />
         <ToggleRow label="Tag serve and shot details" hint="Adds 1st/2nd serve and how the point ended" value={s.detailedTagging} onChange={(v) => set({ detailedTagging: v })} />
       </Section>
 

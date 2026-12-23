@@ -23,6 +23,15 @@ async function userId(): Promise<string> {
 const extFor = (seg: VideoSegment): string => (seg.uri.endsWith('.mov') ? 'mov' : Platform.OS === 'web' ? 'webm' : 'mp4');
 const mimeFor = (ext: string): string => (ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4');
 
+/** Supabase's per-file upload limit on this plan. */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+const mb = (bytes: number): string => `${Math.round(bytes / 1048576)} MB`;
+
+export function tooLargeMessage(index: number, bytes: number): string {
+  return `Video part ${index + 1} is ${mb(bytes)}, over the ${mb(MAX_UPLOAD_BYTES)} upload limit. New recordings are saved in 1-minute parts to stay under it.`;
+}
+
 async function uploadOne(path: string, seg: VideoSegment): Promise<void> {
   const sb = requireSupabase();
   const { data, error } = await sb.storage.from('videos').createSignedUploadUrl(path, { upsert: true });
@@ -30,14 +39,23 @@ async function uploadOne(path: string, seg: VideoSegment): Promise<void> {
   if (Platform.OS === 'web') {
     const blob = await readSegmentBlob(seg);
     if (!blob) throw new Error('Video segment is missing on this device.');
+    if (blob.size > MAX_UPLOAD_BYTES) throw new Error(tooLargeMessage(seg.index, blob.size));
     const res = await sb.storage.from('videos').uploadToSignedUrl(path, data.token, blob, { contentType: mimeFor(extFor(seg)) });
     if (res.error) throw new Error(`Upload failed: ${res.error.message}`);
     return;
   }
   const file = localFileFor(seg);
   if (!file) throw new Error('Video segment is missing on this device.');
+  const size = typeof file.size === 'number' ? file.size : 0;
+  if (size > MAX_UPLOAD_BYTES) throw new Error(tooLargeMessage(seg.index, size));
   const res = await expoFetch(data.signedUrl, { method: 'PUT', body: file, headers: { 'content-type': mimeFor(extFor(seg)) } });
-  if (!res.ok) throw new Error(`Upload failed (${res.status}).`);
+  if (res.status === 413) throw new Error(tooLargeMessage(seg.index, size));
+  if (res.status === 400) {
+    // Supabase Storage reports "too large" as a 400 whose body says 413 / EntityTooLarge.
+    const body = typeof res.text === 'function' ? await res.text().catch(() => '') : '';
+    if (/too large|EntityTooLarge|413/i.test(body)) throw new Error(tooLargeMessage(seg.index, size));
+  }
+  if (!res.ok) throw new Error(`Upload failed (${res.status}). Check your connection and try again.`);
 }
 
 /** Uploads every segment not yet in the cloud. Reports progress as (done, total). */

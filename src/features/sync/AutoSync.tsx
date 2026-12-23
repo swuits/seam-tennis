@@ -1,31 +1,48 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '@/lib/auth';
+import { visionBackgroundPass } from '@/lib/cloud/vision';
 import { syncNow } from '@/lib/sync';
 
-const INTERVAL_MS = 60_000;
+const SYNC_MS = 60_000;
+const VISION_MS = 20_000;
 
-/** Syncs on sign-in, when the app returns to the foreground and once a minute. Silent on failure (offline is normal on court). */
+/**
+ * While signed in: syncs on sign-in, on returning to the app and every minute, and runs the
+ * Seam Vision background pass (auto-analyse finished matches, pick up finished analyses and
+ * fill in the score) every 20 s. Silent on failure — being offline on court is normal.
+ */
 export function AutoSync() {
   const { session } = useAuth();
-  const running = useRef(false);
+  const syncing = useRef(false);
 
   useEffect(() => {
     if (!session) return;
-    const run = (): void => {
-      if (running.current) return;
-      running.current = true;
+    const sync = (): void => {
+      if (syncing.current) return;
+      syncing.current = true;
       syncNow()
         .catch(() => undefined)
         .finally(() => {
-          running.current = false;
+          syncing.current = false;
         });
     };
-    run();
-    const id = setInterval(run, INTERVAL_MS);
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    const vision = (): void => {
+      visionBackgroundPass().catch(() => undefined);
+    };
+    sync();
+    vision();
+    const a = setInterval(sync, SYNC_MS);
+    const b = setInterval(vision, VISION_MS);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') {
+        sync();
+        vision();
+      }
+    });
     return () => {
-      clearInterval(id);
+      clearInterval(a);
+      clearInterval(b);
       sub.remove();
     };
   }, [session]);

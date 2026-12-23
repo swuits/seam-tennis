@@ -3,7 +3,12 @@
  * The heavy lifting runs in the vision worker (vision/seam_vision/worker.py).
  */
 import { z } from 'zod';
+import { autoScore } from '@/domain/autoscore';
+import { replacePoints } from '@/domain/matchOps';
+import { replay } from '@/domain/scoring';
 import { Match } from '@/domain/types';
+import { newId } from '@/lib/id';
+import { backupVideo } from './videoCloud';
 import { VisionResult, WorkerHeartbeat } from '@/domain/vision';
 import { useAppStore, VisionEntry } from '@/store/useAppStore';
 import { requireSupabase } from '../supabase';
@@ -80,6 +85,7 @@ export async function refreshVision(matchId: string): Promise<VisionEntry | unde
     ballCache.set(matchId, result.ball);
     const { ball: _heavy, ...light } = result;
     setEntry(matchId, { status: 'done', progress: 1, message: j.message ?? undefined, resultPath: j.result_path, result: { ...light, ball: [] } });
+    applyAutoScoreIfUnscored(matchId);
   } else {
     setEntry(matchId, { status: j.status, progress: j.progress, message: j.message ?? undefined });
   }
@@ -105,4 +111,81 @@ export async function fetchWorkerHeartbeat(): Promise<WorkerHeartbeat | null> {
   if (error) throw new Error('Could not check the worker.');
   const parsed = heartbeatShape.safeParse(data);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * If you didn't score this match yourself, fill in Seam's score as soon as the analysis lands
+ * (uncertain points stay flagged "Check this"). Never overwrites points you entered.
+ * Returns the number of points applied.
+ */
+export function applyAutoScoreIfUnscored(matchId: string): number {
+  const state = useAppStore.getState();
+  const match = state.matches[matchId];
+  const result = state.vision[matchId]?.result;
+  if (!match || !result) return 0;
+  if (match.points.some((p) => !p.auto)) return 0; // you scored it: Seam only offers a second opinion
+  const proposal = autoScore({ format: match.format, firstServer: match.firstServer }, result, () => newId());
+  if (proposal.points.length === 0) return 0;
+  state.mutateMatch(matchId, (m) => {
+    const next = replacePoints(m, proposal.points);
+    const won = Boolean(replay(next.format, next.firstServer, next.points).state.winner);
+    return { ...next, status: won ? 'finished' : next.status === 'live' ? 'live' : 'abandoned' };
+  });
+  return proposal.points.length;
+}
+
+/** Back up the video if needed, then queue the analysis — progress is reported on the entry. */
+const inFlight = new Set<string>();
+
+export async function analyseMatch(matchId: string): Promise<void> {
+  const current = (): Match | undefined => useAppStore.getState().matches[matchId];
+  const m = current();
+  if (!m) throw new Error('Match not found.');
+  // Claim the match synchronously, before any await, so the match page and the background
+  // pass can never both start an analysis (which would make the worker do it twice).
+  if (inFlight.has(matchId)) return;
+  inFlight.add(matchId);
+  const pending = m.video.filter((v) => !v.remotePath).length;
+  setEntry(matchId, { status: 'uploading', progress: 0, message: pending ? `Uploading video (0 of ${pending})` : 'Starting analysis', jobId: undefined, result: undefined });
+  try {
+    if (pending) {
+      await backupVideo('match', matchId, m.video, (done, total) =>
+        setEntry(matchId, { progress: done / total, message: `Uploading video (${done} of ${total})` }),
+      );
+    }
+    await requestVision(current() as Match);
+  } catch (e) {
+    setEntry(matchId, { status: 'error', message: e instanceof Error ? e.message : 'Could not start the analysis.' });
+    throw e;
+  } finally {
+    inFlight.delete(matchId);
+  }
+}
+
+/** Should this match be analysed automatically right now? */
+export function shouldAutoAnalyse(match: Match | undefined, entry: VisionEntry | undefined, enabled: boolean): boolean {
+  if (!enabled || !match || match.status === 'live' || match.video.length === 0) return false;
+  if (match.video.some((v) => v.duration === undefined)) return false; // still recording / saving
+  return !entry || entry.status === 'idle';
+}
+
+let autoRunning = false;
+
+/**
+ * Background pass (called by AutoSync): start analysis for finished matches with video,
+ * and keep active jobs' status fresh so results (and auto-scores) arrive without opening the match.
+ */
+export async function visionBackgroundPass(): Promise<void> {
+  if (autoRunning) return;
+  autoRunning = true;
+  try {
+    const s = useAppStore.getState();
+    for (const [id, entry] of Object.entries(s.vision)) {
+      if (entry.status === 'queued' || entry.status === 'running') await refreshVision(id).catch(() => undefined);
+    }
+    const next = Object.values(s.matches).find((m) => shouldAutoAnalyse(m, s.vision[m.id], s.settings.autoAnalyse));
+    if (next) await analyseMatch(next.id).catch(() => undefined); // one at a time; errors are shown on the match
+  } finally {
+    autoRunning = false;
+  }
 }

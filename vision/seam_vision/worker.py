@@ -65,9 +65,40 @@ def heartbeat(sb, status: str = "idle", force: bool = False) -> None:
         print(f"heartbeat failed: {e}", flush=True)
 
 
+NETWORK_RETRY_MAX_SEC = 600  # keep retrying essential calls for up to 10 minutes
+
+
+def retry(fn, what: str, max_total_sec: float = NETWORK_RETRY_MAX_SEC):
+    """
+    Run `fn` until it succeeds, backing off 2 s, 4 s … 60 s. Wi-Fi blips and DNS hiccups are
+    normal on a laptop; they must never crash the worker or waste a finished analysis.
+    Gives up (re-raises) after `max_total_sec` or when the worker is asked to stop.
+    """
+    delay, waited = 2.0, 0.0
+    while True:
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 — network errors come in many types
+            if _stop or waited >= max_total_sec:
+                raise
+            print(f"{what} failed ({type(e).__name__}: {str(e)[:80]}); retrying in {delay:.0f}s", flush=True)
+            _nap(delay)
+            waited += delay
+            delay = min(60.0, delay * 2)
+
+
 def _update(sb, job_id: str, **fields: Any) -> None:
-    sb.table("vision_jobs").update({**fields, "updated_at": "now()"}).eq("id", job_id).execute()
+    """Best-effort progress update: a failed one is skipped, never fatal."""
+    try:
+        sb.table("vision_jobs").update({**fields, "updated_at": "now()"}).eq("id", job_id).execute()
+    except Exception as e:  # noqa: BLE001
+        print(f"progress update skipped ({type(e).__name__})", flush=True)
     heartbeat(sb, "busy")
+
+
+def _update_essential(sb, job_id: str, **fields: Any) -> None:
+    """Status changes that must land (done / error): retried until the network is back."""
+    retry(lambda: sb.table("vision_jobs").update({**fields, "updated_at": "now()"}).eq("id", job_id).execute(), "status update")
 
 
 def _claim(sb) -> Optional[dict]:
@@ -106,7 +137,7 @@ def process(sb, job: dict) -> None:
                 raise ValueError(f"segment outside the owner's folder: {path}")
             local = Path(tmp) / Path(path).name
             _update(sb, job_id, message=f"Downloading part {n + 1} of {len(segments)}", progress=round(n / len(segments) * 0.95, 3))
-            local.write_bytes(sb.storage.from_("videos").download(path))
+            local.write_bytes(retry(lambda path=path: sb.storage.from_("videos").download(path), "video download"))
             windows = _windows_for(seg, job.get("windows"), seg.get("duration"))
             if windows == []:
                 continue  # no rallies in this segment
@@ -121,8 +152,9 @@ def process(sb, job: dict) -> None:
     result = merge(parts)
     result["matchId"] = match_id
     out_path = f"{user_id}/{match_id}/vision.json"
-    sb.storage.from_("videos").upload(out_path, json.dumps(result).encode(), {"content-type": "application/json", "upsert": "true"})
-    _update(sb, job_id, status="done", progress=1, message=f"{len(result['bounces'])} bounces analysed", result_path=out_path)
+    payload = json.dumps(result).encode()
+    retry(lambda: sb.storage.from_("videos").upload(out_path, payload, {"content-type": "application/json", "upsert": "true"}), "result upload")
+    _update_essential(sb, job_id, status="done", progress=1, message=f"{len(result['bounces'])} bounces analysed", result_path=out_path)
 
 
 def requeue_orphans(sb) -> int:
@@ -161,12 +193,18 @@ def run(once: bool = False) -> int:
     # Ctrl+C in a terminal, or `launchctl` stopping the service: finish cleanly.
     signal.signal(signal.SIGINT, _request_stop)
     signal.signal(signal.SIGTERM, _request_stop)
-    if (n := requeue_orphans(sb)):
+    n = retry(lambda: requeue_orphans(sb), "startup check", max_total_sec=float("inf"))
+    if n:
         print(f"re-queued {n} interrupted job(s)", flush=True)
     print("Seam Vision worker ready — waiting for jobs (Ctrl+C to stop)", flush=True)
     heartbeat(sb, "idle", force=True)
     while not _stop:
-        job = _claim(sb)
+        try:
+            job = _claim(sb)
+        except Exception as e:  # noqa: BLE001 — offline: wait and look again, never crash
+            print(f"can't reach Supabase ({type(e).__name__}); checking again shortly", flush=True)
+            _nap(POLL_SEC * 2)
+            continue
         if job is None:
             heartbeat(sb, "idle")
             if once:
@@ -181,6 +219,9 @@ def run(once: bool = False) -> int:
             print("  done", flush=True)
         except Exception as e:  # report every failure back to the app, keep serving other jobs
             traceback.print_exc()
-            _update(sb, job["id"], status="error", message=str(e)[:480])
+            try:
+                _update_essential(sb, job["id"], status="error", message=str(e)[:480])
+            except Exception:  # noqa: BLE001 — still offline: it is re-queued at next start
+                print("could not report the error; the job will be retried after a restart", flush=True)
         heartbeat(sb, "idle", force=True)
     return 0

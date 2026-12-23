@@ -5,7 +5,8 @@
 import { Point, VideoSegment } from './types';
 
 /** Recording is split into short segments so a crash never loses more than one. */
-export const SEGMENT_SECONDS = 120;
+// 60 s keeps each part well under the 50 MB upload limit even at high iPhone bitrates.
+export const SEGMENT_SECONDS = 60;
 
 export interface SegmentLocation {
   segment: VideoSegment;

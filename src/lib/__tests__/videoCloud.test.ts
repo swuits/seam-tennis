@@ -19,14 +19,14 @@ jest.mock('@/lib/supabase', () => ({
 }));
 jest.mock('@/lib/sync', () => ({ syncNow: jest.fn(async () => ({ pushed: 1, pulled: 0, at: '' })) }));
 jest.mock('@/lib/video/videoStore', () => ({
-  localFileFor: (seg: { uri: string }) => (seg.uri === 'missing' ? null : { uri: seg.uri }),
+  localFileFor: (seg: { uri: string }) => (seg.uri === 'missing' ? null : { uri: seg.uri, size: seg.uri.includes('huge') ? 63 * 1048576 : 5 * 1048576 }),
   readSegmentBlob: async () => null,
 }));
 const mockExpoFetch = jest.fn(async (..._args: unknown[]) => ({ ok: true, status: 200 }));
 jest.mock('expo/fetch', () => ({ fetch: (...a: unknown[]) => mockExpoFetch(...a) }));
 
 // eslint-disable-next-line import/first
-import { backupVideo, createShareLink, findPointsInVideo, signedUrl } from '@/lib/cloud/videoCloud';
+import { backupVideo, createShareLink, findPointsInVideo, signedUrl, tooLargeMessage } from '@/lib/cloud/videoCloud';
 
 const seedMatch = (extra: Partial<Match> = {}): Match => {
   const m = useAppStore.getState().createMatch({ myName: 'Me', opponentName: 'Alex', format: DEFAULT_FORMAT });
@@ -54,7 +54,7 @@ describe('backupVideo', () => {
     const m = seedMatch();
     await expect(backupVideo('match', m.id, [{ index: 0, uri: 'missing', offset: 0 }])).rejects.toThrow('missing on this device');
     mockExpoFetch.mockResolvedValueOnce({ ok: false, status: 413 });
-    await expect(backupVideo('match', m.id, [{ index: 0, uri: 'file:///x.mov', offset: 0 }])).rejects.toThrow('413');
+    await expect(backupVideo('match', m.id, [{ index: 0, uri: 'file:///x.mov', offset: 0 }])).rejects.toThrow('over the 50 MB upload limit');
   });
 
   test('requires sign-in', async () => {
@@ -108,5 +108,21 @@ describe('share links', () => {
 
   test('signed playback URLs', async () => {
     expect(await signedUrl('a/b')).toBe('https://signed/a/b');
+  });
+});
+
+
+describe('upload size limit', () => {
+  test('a part over 50 MB is refused before uploading, with a clear message', async () => {
+    const m = seedMatch();
+    await expect(backupVideo('match', m.id, [{ index: 0, uri: 'file:///huge.mov', offset: 0 }])).rejects.toThrow('Video part 1 is 63 MB, over the 50 MB upload limit');
+    expect(mockExpoFetch).not.toHaveBeenCalled();
+  });
+
+  test('a server-side "too large" reply gets the same clear message', async () => {
+    const m = seedMatch();
+    mockExpoFetch.mockResolvedValueOnce({ ok: false, status: 400, text: async () => '{"statusCode":"413","error":"Payload too large"}' } as never);
+    await expect(backupVideo('match', m.id, [{ index: 2, uri: 'file:///a.mov', offset: 0 }])).rejects.toThrow('Video part 3');
+    expect(tooLargeMessage(0, 52 * 1048576)).toContain('52 MB');
   });
 });
