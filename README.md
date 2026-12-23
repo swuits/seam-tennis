@@ -96,6 +96,24 @@ The detector is plain TypeScript with no ML model. It is deterministic and cover
 
 ---
 
+## Seam Vision: ball tracking & line calls
+
+A Python worker (`vision/`) runs on your Mac and analyses uploaded matches:
+- **TrackNet** ball tracking
+- **14-keypoint court detection** with a pixel-to-metre homography
+- **Bounce detection**
+- **Player tracking**
+- **Audio hits**
+
+The app turns the results into line calls (serves are checked against the correct service box), shot and serve speeds, a court placement map, and a live overlay in Review (court lines, ball trail, call chips).
+
+```bash
+cd vision && ./setup.sh                    # once
+.venv/bin/python -m seam_vision worker     # then tap "Analyse this match" in the app
+```
+
+The upstream models are **personal use only** and are never committed. See [vision/README.md](vision/README.md) and [docs/CV-RESEARCH.md](docs/CV-RESEARCH.md).
+
 ## Project layout
 
 ```
@@ -107,6 +125,7 @@ src/
   lib/                 Platform services: Supabase, auth, sync, video storage, feedback, voice
   store/               Zustand store, persisted locally
   theme/               Design tokens (light / dark / high contrast)
+vision/                Seam Vision worker (Python): ball/court/bounce models, line calls, job queue
 api/                   Vercel functions (point detection, shared video) + tested core
 supabase/migrations/   Schema, RLS policies, share RPCs, storage bucket
 e2e/                   Playwright tests

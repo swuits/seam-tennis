@@ -1,5 +1,10 @@
 # Computer-vision research: ball tracking, court detection, line calls (Dec 2026)
 
+> **Status (personal build):** Seam Vision is live in `vision/`, built on the TennisProject
+> stack (TrackNet ball tracker, 14-keypoint court detector, CatBoost bounces) plus Ultralytics
+> YOLO11 for players. None of these has a license that allows shipping, which is fine for
+> personal use. The permissive options below are the swap-ins if Seam ever goes public.
+
 Goal: pick open-source building blocks for SwingVision-class features (automatic ball
 tracking, bounce detection, line calls, shot placement and speed) that Seam can legally
 ship in a commercial iOS app, and that run on the phone.
