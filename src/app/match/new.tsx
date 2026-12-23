@@ -1,11 +1,14 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Chip, Field, Segmented, ToggleRow } from '@/components/ui/Controls';
 import { Screen, Section } from '@/components/ui/Screen';
 import { recorderCapabilities } from '@/components/recorder/Recorder';
+import { Em } from '@/components/ui/Type';
+import { Surface, SURFACES } from '@/domain/lore';
 import { DEFAULT_FORMAT, FinalSetRule, MatchFormat, Side } from '@/domain/types';
+import { logConditions } from '@/lib/weather';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 
@@ -21,6 +24,7 @@ const PRESETS: Record<Preset, { label: string; format: MatchFormat }> = {
 
 export default function NewMatch() {
   const t = useTheme();
+  const { quick } = useLocalSearchParams<{ quick?: string }>();
   const settings = useAppStore((s) => s.settings);
   const opponents = useAppStore((s) => s.opponents);
   const createMatch = useAppStore((s) => s.createMatch);
@@ -32,7 +36,8 @@ export default function NewMatch() {
   const [noAd, setNoAd] = useState(false);
   const [finalSet, setFinalSet] = useState<FinalSetRule>(PRESETS.standard.format.finalSet);
   const [firstServer, setFirstServer] = useState<Side>('me');
-  const [record, setRecord] = useState(true);
+  const [record, setRecord] = useState(quick !== '1');
+  const [surface, setSurface] = useState<Surface | undefined>();
   const [location, setLocation] = useState('');
   const [error, setError] = useState<string | undefined>();
 
@@ -46,12 +51,24 @@ export default function NewMatch() {
     const base = PRESETS[preset].format;
     const format: MatchFormat = { ...base, noAd, finalSet: base.finalSet === 'matchTiebreak' ? 'matchTiebreak' : finalSet };
     if (myName.trim() && myName.trim() !== settings.myName) setSettings({ myName: myName.trim() });
-    const match = createMatch({ myName: myName || 'Me', opponentName: opponent, format, firstServer, location: location || undefined });
+    const match = createMatch({ myName: myName || 'Me', opponentName: opponent, format, firstServer, location: location || undefined, surface });
+    logConditions(match.id);
     router.replace({ pathname: '/match/[id]/live', params: { id: match.id, record: record ? '1' : '0' } });
   };
 
   return (
     <Screen edges={['left', 'right', 'bottom']}>
+      <Text accessibilityRole="header" style={[t.type.title, { marginTop: 8, marginBottom: 16 }]}>
+        {quick === '1' ? (
+          <>
+            Quick <Em>score.</Em>
+          </>
+        ) : (
+          <>
+            Who’s on the <Em>other side?</Em>
+          </>
+        )}
+      </Text>
       <Field label="Your name" value={myName} onChangeText={setMyName} placeholder="Me" autoComplete="name" returnKeyType="next" />
       <Field
         label="Opponent"
@@ -71,6 +88,32 @@ export default function NewMatch() {
           ))}
         </View>
       ) : null}
+
+      <Section title="Surface">
+        <View accessibilityRole="radiogroup" accessibilityLabel="Court surface" style={styles.surfaces}>
+          {(['hard', 'clay', 'grass', 'indoor'] as Surface[]).map((k) => {
+            const on = surface === k;
+            return (
+              <Pressable
+                key={k}
+                testID={`surface-${k}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                aria-checked={on}
+                accessibilityLabel={`${SURFACES[k].label}. ${SURFACES[k].note}`}
+                onPress={() => setSurface(on ? undefined : k)}
+                style={[styles.surface, { minHeight: t.minTouch + 28, borderColor: on ? t.color.text : t.color.hairline, backgroundColor: t.color.surface, borderWidth: on ? 2 : 1 }]}
+              >
+                <View style={[styles.swatch, { backgroundColor: SURFACES[k].color }]}>
+                  <View style={styles.swatchLine} />
+                </View>
+                <Text style={[t.type.bodyStrong, { fontSize: 14 }]}>{SURFACES[k].label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {surface ? <Text style={[t.type.small, { marginTop: 8, fontFamily: t.fonts.serifItalic, fontSize: 16 }]}>{SURFACES[surface].note}</Text> : null}
+      </Section>
 
       <Section title="Format">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -109,7 +152,7 @@ export default function NewMatch() {
       <Section title="Recording">
         <ToggleRow
           label="Record video"
-          hint="Saved in 2-minute pieces so nothing is lost if the app closes"
+          hint="Saved in 1-minute pieces so nothing is lost if the app closes"
           value={record}
           onChange={setRecord}
         />
@@ -133,7 +176,14 @@ export default function NewMatch() {
       <Text style={[t.type.small, { marginBottom: 12 }]}>
         Tip: lean the phone on the fence behind the baseline, landscape, with the whole court in view. You can also skip tapping entirely: after the match, Seam Vision can score it from the video.
       </Text>
-      <Button testID="begin-match" label="Start match" variant="ball" size="lg" onPress={start} />
+      <Button testID="begin-match" label="Start match" size="lg" onPress={start} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  surfaces: { flexDirection: 'row', gap: 8 },
+  surface: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
+  swatch: { width: 34, height: 22, borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  swatchLine: { width: 2, height: '100%', backgroundColor: 'rgba(255,255,255,0.85)' },
+});

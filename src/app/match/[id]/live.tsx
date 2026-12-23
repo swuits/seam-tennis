@@ -1,29 +1,25 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PointPrompt } from '@/components/match/PointPrompt';
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { ScoringPad } from '@/components/match/ScoringPad';
 import { Recorder } from '@/components/recorder/Recorder';
 import { Button } from '@/components/ui/Button';
+import { HoldButton } from '@/components/ui/HoldButton';
 import { PulseDot } from '@/components/ui/Motion';
+import { Em } from '@/components/ui/Type';
+import { liveScoreProps } from '@/domain/liveScore';
+import { ballChangePoints, UMPIRE } from '@/domain/lore';
 import { currentServer } from '@/domain/scoring';
+import { buzz, speak } from '@/lib/feedback';
+import { liveScore } from '@/lib/live/scoreActivity';
+import { fadeIn, fadeOut } from '@/theme/motion';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
-
-const confirm = (title: string, message: string, onYes: () => void): void => {
-  if (Platform.OS === 'web') {
-    // eslint-disable-next-line no-alert
-    if (window.confirm(`${title}\n\n${message}`)) onYes();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Yes', onPress: onYes },
-  ]);
-};
 
 export default function LiveMatch() {
   const t = useTheme();
@@ -34,6 +30,36 @@ export default function LiveMatch() {
   const live = useLiveMatch(id, recording);
   const { width, height } = useWindowDimensions();
   const landscape = width > height && width > 700;
+  const m = live.match;
+  const pointCount = m?.points.length ?? 0;
+  const isOver = Boolean(live.result?.state.winner);
+
+  // "New balls, please": after the 7th game, then every 9 (ITF), announced like the umpire.
+  const ballCalls = useMemo(() => (m ? ballChangePoints(m.format, m.firstServer, m.points) : []), [m]);
+  const newBalls = pointCount > 0 && ballCalls.includes(pointCount - 1) && !isOver;
+  useEffect(() => {
+    if (newBalls) {
+      speak(UMPIRE.newBalls);
+      buzz('warning');
+    }
+  }, [newBalls, pointCount]);
+
+  // Live score on the Lock Screen / Dynamic Island (iOS), kept in step with every point.
+  const activityStarted = useRef(false);
+  useEffect(() => {
+    if (!m) return;
+    const props = liveScoreProps(m);
+    if (isOver) {
+      liveScore.end(props);
+      activityStarted.current = false;
+    } else if (!activityStarted.current) {
+      liveScore.start(props, m.id);
+      activityStarted.current = true;
+    } else {
+      liveScore.update(props);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m?.id, pointCount, isOver]);
 
   if (!live.match || !live.result) {
     return (
@@ -50,6 +76,7 @@ export default function LiveMatch() {
 
   const finish = (): void => {
     setRecording(false);
+    liveScore.end(liveScoreProps(match));
     useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: m.status === 'live' && !state.winner ? 'abandoned' : 'finished', updatedAt: new Date().toISOString() }));
     // Give the recorder a moment to flush the last segment.
     setTimeout(() => router.replace(`/match/${match.id}`), 600);
@@ -86,10 +113,19 @@ export default function LiveMatch() {
         <PointPrompt detected={live.pending} names={names} onWinner={(s) => live.scorePoint(s, {}, live.pending)} onDismiss={live.dismissPending} />
       ) : finished ? (
         <View style={{ gap: 10 }}>
+          <Text style={t.type.label}>Game, set and match</Text>
           <Text accessibilityRole="header" style={t.type.title}>
-            {state.winner === 'me' ? 'You won! 🎾' : `${names.opp} wins`}
+            {state.winner === 'me' ? (
+              <>
+                {names.me}, <Em>well played.</Em>
+              </>
+            ) : (
+              <>
+                {names.opp} <Em>takes it.</Em>
+              </>
+            )}
           </Text>
-          <Button label="See stats & replay" variant="ball" size="lg" onPress={finish} />
+          <Button label="See stats & replay" size="lg" onPress={finish} />
           <Button label="Undo last point" variant="secondary" onPress={live.undo} />
         </View>
       ) : (
@@ -108,9 +144,7 @@ export default function LiveMatch() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }}>
       <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="End match" onPress={() => confirm('End this match?', finished ? 'Save and see your stats.' : 'The score so far is saved.', finish)} style={[styles.topBtn, { minHeight: t.minTouch }]}>
-          <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text }}>End</Text>
-        </Pressable>
+        <HoldButton label="Hold to end" a11yLabel="End match" testID="end-match" onConfirm={finish} style={styles.hold} />
         <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={recording ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : 'Paused'}>
           <PulseDot color={recording && !finished ? t.color.recording : t.color.textMuted} active={recording && !finished} />
           <Text style={[t.type.label, { color: t.color.text }]}>{recording && !finished ? (live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening') : 'Paused'}</Text>
@@ -133,6 +167,12 @@ export default function LiveMatch() {
       {error ? <Text style={[t.type.small, { color: t.color.danger, paddingHorizontal: 16 }]}>{error}</Text> : null}
       {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
       {live.secondServe ? <Text style={[t.type.label, { color: t.color.danger, paddingHorizontal: 16 }]}>Second serve</Text> : null}
+      {newBalls || (pointCount === 0 && recording && !finished) ? (
+        <Animated.View entering={fadeIn} exiting={fadeOut} style={[styles.call, { borderColor: t.color.hairline, backgroundColor: t.color.surface }]} accessible accessibilityLiveRegion="polite">
+          <View style={[styles.callBall, { backgroundColor: t.color.ball }]} />
+          <Text style={{ fontFamily: t.fonts.serifItalic, fontSize: 18, color: t.color.text }}>{newBalls ? UMPIRE.newBalls : UMPIRE.quiet}</Text>
+        </Animated.View>
+      ) : null}
 
       <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
         {recordVideo ? <View style={landscape ? { flex: 1.3 } : null}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
@@ -143,8 +183,11 @@ export default function LiveMatch() {
 }
 
 const styles = StyleSheet.create({
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   topBtn: { paddingHorizontal: 14, justifyContent: 'center' },
+  hold: { minHeight: 40, paddingHorizontal: 16 },
+  call: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, marginTop: 6 },
+  callBall: { width: 10, height: 10, borderRadius: 5 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   level: { width: 48, height: 6, borderRadius: 3, overflow: 'hidden' },
   body: { flex: 1, padding: 16, gap: 16 },

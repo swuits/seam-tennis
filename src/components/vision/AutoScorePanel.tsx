@@ -33,7 +33,7 @@ export function AutoScorePanel({ match, result }: { match: Match; result: Vision
   const comparison = useMemo(() => (scoredByYou ? compareWithScored(match.points, proposal.points) : null), [scoredByYou, match.points, proposal.points]);
 
   if (proposal.points.length === 0) {
-    return <Text style={t.type.small}>Seam couldn't find any rallies to score in this video.</Text>;
+    return <Text style={t.type.small}>Seam couldn’t find any rallies to score in this video.</Text>;
   }
 
   const go = (time?: number): void => {

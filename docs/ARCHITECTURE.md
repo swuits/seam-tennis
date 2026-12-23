@@ -61,3 +61,23 @@ Point times come from one of three sources, best first:
 | Voice | Apple / Google recognisers | Web Speech API |
 
 Platform files use the `.web.ts(x)` suffix and share a typed interface (`components/recorder/types.ts`).
+
+## v0.7 additions
+
+| Module | Kind | What it does |
+|---|---|---|
+| `src/domain/lore.ts` | pure | Ball-change schedule (ITF 7/9), match and career stamps, surfaces, umpire microcopy, daily "from the chair" notes |
+| `src/domain/rating.ts` | pure | Seam rating: Elo weighted by share of games won, opponents rated by the same matches |
+| `src/domain/clutch.ts` | pure | Pressure, deuce, tiebreak, set/match points, bounce-back and clutch index |
+| `src/domain/weather.ts` | pure | Open-Meteo URL, response validation (zod), wind/heat read-outs |
+| `src/domain/liveScore.ts` | pure | Lock-screen summary of a match (sets, game, status line, short names) |
+| `src/lib/weather.ts` | effect | One coarse location fix at match start, then attaches `conditions` to the match; any failure is silent |
+| `src/lib/live/scoreActivity.ios.tsx` | effect | Live Activity (Expo Widgets): start, update per point, end; no-op on web/Android/Expo Go |
+| `src/components/ui/{FloatingTabBar,ScrollChrome,Screen}.tsx` | UI | Floating pill tab bar shrinking on scroll, ＋ menu, collapsing titles |
+| `src/components/tennis/*` | UI | Ticket + barcode, Stamp, Scorecard, Sparkline |
+
+The design system is documented in [DESIGN.md](DESIGN.md).
+
+**Native config.** `expo-widgets` adds an `ExpoWidgetsTarget` app extension at prebuild
+(`NSSupportsLiveActivities`, frequent updates on). `expo-location` adds the when-in-use
+permission string. Both are lazy-required at runtime, so Expo Go and the web build keep working.

@@ -67,6 +67,18 @@
           "microphonePermission": "Seam listens for voice commands like \"my point\" so you can keep score hands-free.",
           "speechRecognitionPermission": "Seam turns your voice commands into score updates."
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "frequentUpdates": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Seam checks your location once when a match starts, to log the weather and wind on court."
+        }
       ]
     ],
     "experiments": {

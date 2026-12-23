@@ -114,7 +114,7 @@ export function VisionCard({ match }: { match: Match }) {
 
       {entry?.status === 'done' && analysis ? (
         <View style={{ gap: 14 }}>
-          {!analysis.court ? <Text style={[t.type.small, { color: t.color.danger }]}>The court wasn't fully visible, so line calls may be unreliable. Film from behind the baseline with all four corners in view.</Text> : null}
+          {!analysis.court ? <Text style={[t.type.small, { color: t.color.danger }]}>The court wasn’t fully visible, so line calls may be unreliable. Film from behind the baseline with all four corners in view.</Text> : null}
           <View style={styles.kpis}>
             {[
               { label: 'In', value: analysis.summary.inPct === null ? '—' : `${Math.round(analysis.summary.inPct * 100)}%` },

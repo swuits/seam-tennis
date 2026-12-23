@@ -5,11 +5,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MatchRow } from '@/components/match/MatchRow';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Controls';
-import { Card, Screen, Section } from '@/components/ui/Screen';
+import { Card, Screen, Section, useElevation } from '@/components/ui/Screen';
 import { replay } from '@/domain/scoring';
 import { headToHead } from '@/domain/stats';
 import { selectMatches, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
+import { Em, Numeral } from '@/components/ui/Type';
 
 type Filter = 'all' | 'won' | 'lost' | 'video';
 
@@ -18,6 +19,7 @@ export default function Matches() {
   const matches = useAppStore(useShallow(selectMatches));
   const opponents = useAppStore((s) => s.opponents);
   const [filter, setFilter] = useState<Filter>('all');
+  const elevation = useElevation(1);
 
   const filtered = useMemo(
     () =>
@@ -41,9 +43,9 @@ export default function Matches() {
   );
 
   return (
-    <Screen title="Matches" right={<Button label="New" variant="ball" onPress={() => router.push('/match/new')} />}>
+    <Screen eyebrow={`${matches.length} played`} title={<>The <Em>record.</Em></>} compactTitle="Matches" right={<Button label="New match" size="sm" onPress={() => router.push('/match/new')} />}>
       {rivals.length ? (
-        <Section title="Head to head">
+        <Section eyebrow="Rivals" title="Head to head">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
             {rivals.map(({ o, h }) => (
               <Pressable
@@ -51,14 +53,12 @@ export default function Matches() {
                 accessibilityRole="button"
                 accessibilityLabel={`${o.name}: ${h.wins} wins, ${h.losses} losses. Open head to head.`}
                 onPress={() => router.push(`/opponent/${o.id}`)}
-                style={[styles.rival, { backgroundColor: t.color.surface, borderColor: t.color.border }]}
+                style={[styles.rival, elevation, { backgroundColor: t.color.surface, borderColor: t.color.border }]}
               >
-                <Text style={t.type.bodyStrong} numberOfLines={1}>
+                <Text style={t.type.label} numberOfLines={1}>
                   {o.name}
                 </Text>
-                <Text style={{ fontFamily: t.fonts.display, fontSize: 26, color: t.color.text }}>
-                  {h.wins}–{h.losses}
-                </Text>
+                <Numeral value={`${h.wins}–${h.losses}`} size={30} style={{ marginTop: 4 }} />
               </Pressable>
             ))}
           </ScrollView>
@@ -84,5 +84,5 @@ export default function Matches() {
 
 const styles = StyleSheet.create({
   filters: { flexDirection: 'row', flexWrap: 'wrap' },
-  rival: { borderRadius: 18, padding: 14, minWidth: 120, borderWidth: 1 },
+  rival: { borderRadius: 20, padding: 16, minWidth: 124, borderWidth: StyleSheet.hairlineWidth, marginBottom: 10 },
 });

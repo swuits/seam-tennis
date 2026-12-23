@@ -1,5 +1,5 @@
-import { ReactNode, useEffect, useRef } from 'react';
-import { StyleProp, TextStyle, View, ViewStyle } from 'react-native';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   ReduceMotion,
@@ -12,6 +12,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useTheme } from '@/theme';
 import { enterUp, springs } from '@/theme/motion';
 
 /** Wraps a block so it rises into place on mount, staggered by `index`. */
@@ -92,5 +93,43 @@ export function Flash({ trigger, color, children, style }: { trigger: unknown; c
       {children}
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color, borderRadius: 20 }, overlay]} />
     </View>
+  );
+}
+
+const SCRAMBLE_CHARS = '0123456789ADV—·';
+
+/**
+ * Scramble text (after dqnamo's "Scramble Text"): when the value changes, characters flicker
+ * through random glyphs and lock in left to right, like a stadium board resolving. Instant
+ * under Reduce Motion; screen readers only ever get the final value.
+ */
+export function ScrambleText({ value, style, durationMs = 320 }: { value: string; style?: StyleProp<TextStyle>; durationMs?: number }) {
+  const t = useTheme();
+  const [shown, setShown] = useState(value);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current || t.reduceMotion) {
+      first.current = false;
+      setShown(value);
+      return;
+    }
+    const start = Date.now();
+    const id = setInterval(() => {
+      const p = Math.min(1, (Date.now() - start) / durationMs);
+      const locked = Math.floor(p * value.length);
+      setShown(
+        [...value].map((ch, i) => (i < locked || ch === ' ' ? ch : SCRAMBLE_CHARS[Math.floor(Math.random() * SCRAMBLE_CHARS.length)])).join(''),
+      );
+      if (p >= 1) {
+        clearInterval(id);
+        setShown(value);
+      }
+    }, 40);
+    return () => clearInterval(id);
+  }, [value, durationMs, t.reduceMotion]);
+  return (
+    <Text style={style} accessibilityLabel={value}>
+      {shown}
+    </Text>
   );
 }

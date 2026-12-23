@@ -7,9 +7,15 @@ import { PointList } from '@/components/match/PointList';
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { StatsTable } from '@/components/match/StatsTable';
 import { VisionCard } from '@/components/vision/VisionCard';
+import { ClutchCard, ConditionsCard, StampsRow } from '@/components/match/MatchExtras';
+import { Scorecard } from '@/components/tennis/Scorecard';
 import { Button } from '@/components/ui/Button';
+import { HoldButton } from '@/components/ui/HoldButton';
 import { Card, Screen, Section } from '@/components/ui/Screen';
-import { replay } from '@/domain/scoring';
+import { Eyebrow, Numeral } from '@/components/ui/Type';
+import { computeClutch } from '@/domain/clutch';
+import { ballChangePoints, matchStamps, SURFACES } from '@/domain/lore';
+import { replay, setLabel } from '@/domain/scoring';
 import { computeStats } from '@/domain/stats';
 import { formatClock } from '@/domain/video';
 import { useAuth } from '@/lib/auth';
@@ -28,7 +34,19 @@ export default function MatchSummary() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const computed = useMemo(() => (match ? { r: replay(match.format, match.firstServer, match.points), stats: computeStats(match) } : null), [match]);
+  const computed = useMemo(
+    () =>
+      match
+        ? {
+            r: replay(match.format, match.firstServer, match.points),
+            stats: computeStats(match),
+            clutch: computeClutch(match),
+            stamps: matchStamps(match),
+            balls: ballChangePoints(match.format, match.firstServer, match.points).length,
+          }
+        : null,
+    [match],
+  );
 
   if (!match || !computed) {
     return (
@@ -37,7 +55,8 @@ export default function MatchSummary() {
       </Screen>
     );
   }
-  const { r, stats } = computed;
+  const { r, stats, clutch, stamps, balls } = computed;
+  const surface = match.surface ? SURFACES[match.surface] : null;
   const names = { me: match.myName, opp: match.opponentName };
   const setBreaks = r.contexts.filter((c) => c.event === 'set').map((c) => c.index);
   const hasVideo = match.video.length > 0;
@@ -70,13 +89,13 @@ export default function MatchSummary() {
   };
 
   return (
-    <Screen eyebrow={`${formatDate(match.createdAt)}${match.location ? ` · ${match.location}` : ''}`} title={`vs ${match.opponentName}`}>
+    <Screen eyebrow={[formatDate(match.createdAt), surface?.label, match.location].filter(Boolean).join(' · ')} title={`vs ${match.opponentName}`}>
       <View style={{ marginTop: 12 }}>
         <Scoreboard state={r.state} format={match.format} names={names} />
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-        {hasVideo ? <Button label="▶  Watch & review" variant="ball" onPress={() => router.push(`/match/${match.id}/review`)} style={{ flexGrow: 1 }} /> : null}
+        {hasVideo ? <Button label="▶  Watch & review" onPress={() => router.push(`/match/${match.id}/review`)} style={{ flexGrow: 1 }} /> : null}
         {!r.state.winner ? <Button label="Continue scoring" variant="secondary" onPress={() => {
           useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: 'live' }));
           router.push({ pathname: '/match/[id]/live', params: { id: match.id, record: hasVideo ? '1' : '0' } });
@@ -91,18 +110,30 @@ export default function MatchSummary() {
         </Text>
       ) : null}
 
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
         {[
           { label: 'Duration', value: stats.durationSec !== null ? formatClock(stats.durationSec) : '—' },
           { label: 'Ball in play', value: stats.activePlaySec !== null ? formatClock(stats.activePlaySec) : '—' },
           { label: 'Longest rally', value: stats.longestRally ? `${stats.longestRally}` : '—' },
         ].map((k) => (
-          <Card key={k.label} tone="alt" style={{ flex: 1, padding: 12 }}>
-            <Text style={t.type.label}>{k.label}</Text>
-            <Text style={{ fontFamily: t.fonts.display, fontSize: 24, color: t.color.text, fontVariant: ['tabular-nums'] }}>{k.value}</Text>
+          <Card key={k.label} style={{ flex: 1, padding: 14 }}>
+            <Eyebrow>{k.label}</Eyebrow>
+            <Numeral value={k.value} size={24} style={{ marginTop: 4 }} />
           </Card>
         ))}
       </View>
+
+      {stamps.length ? (
+        <Section eyebrow="Stamped" title="Earned this match">
+          <StampsRow ids={stamps} />
+        </Section>
+      ) : null}
+
+      {match.conditions ? (
+        <Section eyebrow="Conditions" title="On court">
+          <ConditionsCard c={match.conditions} />
+        </Section>
+      ) : null}
 
       <Section title="Momentum">
         <MomentumChart momentum={stats.momentum} names={names} setBreaks={setBreaks} />
@@ -113,6 +144,10 @@ export default function MatchSummary() {
           <VisionCard match={match} />
         </Section>
       ) : null}
+
+      <Section eyebrow="Big points" title="Under pressure">
+        <ClutchCard c={clutch} />
+      </Section>
 
       <Section title="Stats">
         <StatsTable stats={stats} names={names} />
@@ -170,9 +205,28 @@ export default function MatchSummary() {
         />
       </Section>
 
+      {r.state.winner ? (
+        <View style={{ marginTop: 36 }}>
+          <Scorecard
+            title="Official scorecard"
+            subtitle={`${names.me} v ${names.opp} · ${formatDate(match.createdAt)}`}
+            lines={[
+              { label: 'Result', value: r.state.sets.map(setLabel).join(' ') },
+              { label: 'Winner', value: names[r.state.winner] },
+              { label: 'Aces', value: `${stats.me.aces} – ${stats.opp.aces}` },
+              { label: 'Double faults', value: `${stats.me.doubleFaults} – ${stats.opp.doubleFaults}` },
+              { label: 'Points won', value: `${stats.me.pointsWon} – ${stats.opp.pointsWon}` },
+              { label: 'Ball changes', value: String(balls) },
+              ...(stats.durationSec !== null ? [{ label: 'Time on court', value: formatClock(stats.durationSec) }] : []),
+            ]}
+            footer={<Text style={[t.type.small, { textAlign: 'center', fontSize: 11 }]}>Thank you. Seam · scored point by point</Text>}
+          />
+        </View>
+      ) : null}
+
       <View style={{ marginTop: 32, gap: 10 }}>
         {match.opponentId ? <Button label={`Head to head vs ${match.opponentName}`} variant="secondary" onPress={() => router.push(`/opponent/${match.opponentId}`)} /> : null}
-        <Button label="Delete match" variant="danger" onPress={del} hint="Removes the match, its stats and video from this device" />
+        <HoldButton label="Hold to delete match" a11yLabel="Delete match" tone="danger" onConfirm={del} />
       </View>
     </Screen>
   );

@@ -26,11 +26,11 @@ export function PressableScale({ children, style, pressScale = PRESS_SCALE, onPr
       {...rest}
       disabled={disabled}
       onPressIn={(e) => {
-        scale.value = withTiming(pressScale, { duration: 90 });
+        scale.set(withTiming(pressScale, { duration: 90 }));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, springs.snappy);
+        scale.set(withSpring(1, springs.snappy));
         onPressOut?.(e);
       }}
       style={[style, animated]}

@@ -40,6 +40,8 @@ export interface Settings {
   reduceMotion: boolean;
   /** Upload and analyse matches with video automatically when they end. */
   autoAnalyse: boolean;
+  /** Log weather and wind on court when a match starts (uses location once). */
+  logWeather: boolean;
   onboarded: boolean;
 }
 
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   detailedTagging: false,
   reduceMotion: false,
   autoAnalyse: true,
+  logWeather: true,
   onboarded: false,
 };
 

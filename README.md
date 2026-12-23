@@ -13,7 +13,7 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 
 | | Feature | Notes |
 |---|---|---|
-| 🎥 | **Crash-proof recording** | Video is saved in 2-minute segments (phones) or 1-second chunks (web). A crash, call or dead battery never loses the match. Interrupted web recordings are recovered automatically. |
+| 🎥 | **Crash-proof recording** | Video is saved in 1-minute segments (phones) or 1-second chunks (web). A crash, call or dead battery never loses the match. Interrupted web recordings are recovered automatically. |
 | 🔊 | **Automatic point detection** | Listens for ball strikes. When the court goes quiet after a rally, Seam asks **"Who won?"**. First-serve faults are folded into the next point. Live in the browser; on phones it runs on the recorded video. |
 | 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo", "what's the score". Works on iOS, Android and Chrome/Edge/Safari. |
 | 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
@@ -29,6 +29,12 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 | 🤝 | **Head to head** | Record, sets and your serve/return/break numbers against every opponent. |
 | 🏋️ | **Practice mode** | 12 drill templates with targets, big Make/Miss buttons, "in"/"out" by voice, streaks, rolling percentages, optional video. |
 | 🎯 | **Weekly goals & streaks** | Minutes on court, matches per week and first-serve target. |
+| 🔒 | **Live score on the Lock Screen** | While you score, the match sits on the Lock Screen and in the Dynamic Island (iOS Live Activity via Expo Widgets). |
+| 🌬️ | **Court conditions** | Logs temperature and wind when a match starts (Open-Meteo, no key), with a coach's read: "Windy. Shorter toss, more margin." |
+| 📈 | **Seam rating** | A personal Elo weighted by games won, like UTR. Opponents get rated too, with an expected split before you play them. |
+| 🧊 | **Clutch stats** | Pressure points, deuce points, tiebreak points, set and match points converted or saved, bounce-back rate and a clutch index. |
+| 🏷️ | **Stamps** | Bagels, breadsticks, golden sets, love holds, comebacks, saved match points, the surfaces, and a Career Slam. |
+| 🎾 | **"New balls, please"** | Called at the right games (after 7, then every 9), never at the start of a tiebreak. |
 | ☁️ | **Local-first + sync** | Works fully offline with no account. Sign in to back up video and sync across devices. |
 
 ### Accessibility
@@ -44,6 +50,18 @@ Accessibility was part of the design from the start:
 - Automated axe (WCAG 2 A/AA) checks run in the E2E suite.
 
 ---
+
+## Design
+
+"Centre Court Editorial": a white page, ink pill buttons, one optic-yellow accent, serif titles
+with an italic word, a floating pill tab bar that shrinks as you scroll, and a scoreboard styled
+after the hand-turned green boards at grass-court tournaments. Match cards are tickets whose
+barcode is the match itself. See [docs/DESIGN.md](docs/DESIGN.md) for the system, references and
+before/after screenshots.
+
+| Home | Live | Match | Passport |
+|---|---|---|---|
+| ![](docs/screens/after/01-home.png) | ![](docs/screens/after/06-live.png) | ![](docs/screens/after/07-match-summary.png) | ![](docs/screens/after/04-you-2.png) |
 
 ## Quick start
 
@@ -110,7 +128,7 @@ The app turns the results into line calls (serves are checked against the correc
 
 ```bash
 cd vision && ./setup.sh                    # once
-.venv/bin/python -m seam_vision worker     # then tap "Analyse this match" in the app
+.venv/bin/python -m seam_vision worker     # matches with video are then analysed automatically
 ```
 
 ### Auto-scoring: who won each point

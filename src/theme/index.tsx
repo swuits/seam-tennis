@@ -23,6 +23,10 @@ export interface Theme {
     small: TextStyle;
     label: TextStyle;
     score: TextStyle;
+    /** Large light numerals for stats and ratings. */
+    numeral: TextStyle;
+    /** Compact serif for card titles. */
+    serifTitle: TextStyle;
   };
 }
 
@@ -39,7 +43,7 @@ const build = (color: Palette, isDark: boolean, isHighContrast: boolean, large: 
     minTouch: large ? 64 : MIN_TOUCH,
     reduceMotion,
     type: {
-      hero: { fontFamily: fonts.serif, fontSize: 52, lineHeight: serifLine(52), letterSpacing: -1.2, color: color.text },
+      hero: { fontFamily: fonts.serif, fontSize: 50, lineHeight: serifLine(50), letterSpacing: -1.3, color: color.text },
       title: { fontFamily: fonts.serif, fontSize: 36, lineHeight: serifLine(36), letterSpacing: -0.6, color: color.text },
       heading: { fontFamily: fonts.displayMedium, fontSize: 18, lineHeight: 24, letterSpacing: -0.3, color: color.text },
       body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: color.text },
@@ -47,13 +51,15 @@ const build = (color: Palette, isDark: boolean, isHighContrast: boolean, large: 
       small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: color.textMuted },
       label: {
         fontFamily: fonts.bodyBold,
-        fontSize: 11,
+        fontSize: 10.5,
         lineHeight: 16,
-        letterSpacing: 1.5,
+        letterSpacing: 1.8,
         textTransform: 'uppercase',
         color: color.textMuted,
       },
       score: { fontFamily: fonts.display, fontSize: 56, lineHeight: 60, color: color.text, ...tabular },
+      numeral: { fontFamily: fonts.numeral, fontSize: 44, lineHeight: 50, letterSpacing: -1.6, color: color.text, ...tabular },
+      serifTitle: { fontFamily: fonts.serif, fontSize: 26, lineHeight: serifLine(26), letterSpacing: -0.4, color: color.text },
     },
   };
 };

@@ -4,11 +4,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Controls';
-import { Card, Screen, Section } from '@/components/ui/Screen';
+import { Card, Screen, Section, useElevation } from '@/components/ui/Screen';
 import { DRILL_TEMPLATES, sessionMinutes, summariseDrill } from '@/domain/practice';
 import { selectSessions, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { formatDate } from '@/components/match/MatchRow';
+import { Ring } from '@/components/ui/Ring';
+import { Em } from '@/components/ui/Type';
 
 export default function Practice() {
   const t = useTheme();
@@ -17,6 +19,7 @@ export default function Practice() {
   const [picked, setPicked] = useState<number[]>([0, 2, 6]);
   const [title, setTitle] = useState('');
 
+  const elevation = useElevation(1);
   const toggle = (i: number): void => setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
 
   const start = (): void => {
@@ -25,10 +28,10 @@ export default function Practice() {
   };
 
   return (
-    <Screen eyebrow="Practice" title="Make reps count.">
+    <Screen eyebrow="The practice court" compactTitle="Practice" title={<>Make reps <Em>count.</Em></>}>
       <Text style={[t.type.body, { marginTop: 4 }]}>Pick drills, then tap make or miss (or just say “in” / “out”). Seam tracks your percentages and streaks over time.</Text>
 
-      <Section title={`Drills (${picked.length} selected)`}>
+      <Section eyebrow={`${picked.length} in the basket`} title="Drills">
         <View>
           {DRILL_TEMPLATES.map((d, i) => {
             const on = picked.includes(i);
@@ -40,7 +43,7 @@ export default function Practice() {
                 aria-checked={on}
                 accessibilityLabel={`${d.name}. ${d.description}${d.target ? ` Target ${Math.round(d.target * 100)} percent.` : ''}`}
                 onPress={() => toggle(i)}
-                style={[styles.drill, { minHeight: t.minTouch + 12, backgroundColor: on ? t.color.surface : 'transparent', borderColor: on ? t.color.text : t.color.border }]}
+                style={[styles.drill, { minHeight: t.minTouch + 12, backgroundColor: t.color.surface, borderColor: on ? t.color.text : t.color.border, borderWidth: on ? 1.5 : 1 }]}
               >
                 <View style={[styles.check, { borderColor: t.color.text, backgroundColor: on ? t.color.ball : 'transparent' }]}>
                   {on ? <Text style={{ color: t.color.onBall, fontWeight: '900' }}>✓</Text> : null}
@@ -56,11 +59,11 @@ export default function Practice() {
         </View>
         <View style={{ marginTop: 16 }}>
           <Field label="Session name (optional)" value={title} onChangeText={setTitle} placeholder="e.g. Serve tune-up" />
-          <Button label="Start practice" variant="ball" size="lg" disabled={picked.length === 0} onPress={start} />
+          <Button label="Start practice" size="lg" disabled={picked.length === 0} onPress={start} />
         </View>
       </Section>
 
-      <Section title="Past sessions">
+      <Section eyebrow="Logbook" title="Past sessions">
         {sessions.length === 0 ? (
           <Card>
             <Text style={t.type.small}>Your practice history will appear here.</Text>
@@ -81,7 +84,7 @@ export default function Practice() {
                 accessibilityRole="button"
                 accessibilityLabel={`${s.title}, ${formatDate(s.startedAt)}, ${sessionMinutes(s)} minutes, ${totals.total} reps${rate !== null ? `, ${rate} percent` : ''}`}
                 onPress={() => router.push(`/practice/${s.id}`)}
-                style={[styles.session, { backgroundColor: t.color.surface, minHeight: t.minTouch + 16 }]}
+                style={[styles.session, elevation, { backgroundColor: t.color.surface, minHeight: t.minTouch + 16, borderColor: t.color.border }]}
               >
                 <View style={{ flex: 1 }}>
                   <Text style={t.type.bodyStrong}>{s.title}</Text>
@@ -89,7 +92,9 @@ export default function Practice() {
                     {formatDate(s.startedAt)} · {sessionMinutes(s)} min · {totals.total} reps{s.endedAt ? '' : ' · in progress'}
                   </Text>
                 </View>
-                <Text style={{ fontFamily: t.fonts.display, fontSize: 22, color: t.color.text }}>{rate !== null ? `${rate}%` : '—'}</Text>
+                <Ring pct={rate !== null ? rate / 100 : 0} size={50} stroke={4}>
+                  <Text style={{ fontFamily: t.fonts.bodyBold, fontSize: 12, color: t.color.text, fontVariant: ['tabular-nums'] }}>{rate !== null ? `${rate}%` : '—'}</Text>
+                </Ring>
               </Pressable>
             );
           })
@@ -100,7 +105,7 @@ export default function Practice() {
 }
 
 const styles = StyleSheet.create({
-  drill: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: 16, padding: 12, marginBottom: 8 },
-  check: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  session: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, padding: 14, marginBottom: 8 },
+  drill: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 14, marginBottom: 8 },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  session: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, padding: 16, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, gap: 12 },
 });

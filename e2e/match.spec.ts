@@ -32,8 +32,10 @@ test('scores a game, undoes, and shows stats after ending', async ({ page }) => 
   await page.getByRole('button', { name: 'Undo last point' }).click();
   await expect(board).toHaveAttribute('aria-label', /Game score 0 0/);
 
-  page.once('dialog', (d) => d.accept());
+  // Ending is hold-to-confirm: a quick tap does nothing, a 1.1 s hold ends the match.
   await page.getByRole('button', { name: 'End match' }).click();
+  await expect(page.getByTestId('point-me')).toBeVisible();
+  await page.getByRole('button', { name: 'End match' }).click({ delay: 1100 });
   await expect(page.getByRole('heading', { name: 'vs Alex' })).toBeVisible();
   await expect(page.getByLabel(/^Points won: Me 4, Alex 0/)).toBeVisible();
 
@@ -67,12 +69,35 @@ test('settings toggles high contrast', async ({ page }) => {
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
 
-for (const path of ['/', '/match/new', '/practice', '/profile', '/settings']) {
+for (const path of ['/', '/matches', '/match/new', '/match/new?quick=1', '/practice', '/profile', '/settings']) {
   test(`no serious accessibility violations on ${path}`, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
+    // Let staggered entrance animations finish: axe measures contrast of half-faded text otherwise.
+    await page.waitForTimeout(1500);
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
   });
 }
+
+test('floating tab bar: tabs switch and the + menu grows into new-match actions', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Matches' }).click();
+  await expect(page.getByRole('tab', { name: 'Matches' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('tab-new').click();
+  await expect(page.getByTestId('menu-quick')).toBeVisible();
+  await page.getByTestId('menu-quick').click();
+  await expect(page.getByRole('heading', { name: /Quick score/ })).toBeVisible();
+});
+
+test('surface choice is saved with the match', async ({ page }) => {
+  await page.goto('/match/new');
+  await page.getByTestId('surface-clay').click();
+  await expect(page.getByTestId('surface-clay')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('opponent-input').fill('Rafa');
+  await page.getByTestId('begin-match').click();
+  await expect(page.getByText('Quiet, please.')).toBeVisible();
+  const surface = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seam-store-v1') ?? '{}').state.matches as Record<string, { surface?: string }>)[0]?.surface);
+  expect(surface).toBe('clay');
+});

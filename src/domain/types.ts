@@ -115,6 +115,20 @@ export interface Match {
   shareToken?: string;
   /** Epoch ms of t=0 on the recording clock; persisted so a restart mid-match keeps timestamps aligned. */
   clockStartMs?: number;
+  /** Weather on court when the match started (Open-Meteo), if location was allowed. */
+  conditions?: Conditions;
+}
+
+export interface Conditions {
+  tempC: number;
+  windKmh: number;
+  /** Direction the wind blows FROM, degrees. */
+  windDeg: number;
+  gustKmh?: number;
+  humidity?: number;
+  /** WMO weather code. */
+  code: number;
+  at: string;
 }
 
 export type DrillKind = 'serve' | 'return' | 'groundstroke' | 'volley' | 'overhead' | 'rally' | 'custom';

@@ -14,8 +14,10 @@ interface Props {
 }
 
 /**
- * Broadcast-style scoreboard. Numbers roll when they change and the board flashes
- * ball-yellow when a game is won. Screen readers get one sentence, not a grid.
+ * Manual scoreboard, after the hand-turned green boards at grass-court tournaments: every
+ * number sits on its own tile with a hinge line across the middle, and rolls over like a
+ * card being turned when it changes. The game score gets the ball-yellow tile. The board
+ * flashes when a game is won. Screen readers get one sentence, not a grid.
  */
 export function Scoreboard({ state, format, names, compact, overlay }: Props) {
   const t = useTheme();
@@ -31,10 +33,12 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
         game.call ? `, ${game.call}` : ''
       }. ${names[server]} serving.`;
 
-  const bg = overlay ? 'rgba(15,17,21,0.82)' : t.color.ink;
+  const bg = overlay ? 'rgba(14,15,18,0.82)' : t.color.ink;
   const fg = overlay ? '#FFFFFF' : t.color.onInk;
-  const size = compact ? 20 : 30;
-  const lineH = Math.round(size * 1.2);
+  const size = compact ? 18 : 28;
+  const lineH = Math.round(size * 1.25);
+  const tileBg = overlay || t.isHighContrast ? 'transparent' : 'rgba(255,255,255,0.08)';
+  const hinge = <View pointerEvents="none" style={[styles.hinge, { backgroundColor: t.isHighContrast ? 'transparent' : 'rgba(0,0,0,0.28)' }]} />;
 
   const row = (side: Side) => (
     <View style={styles.row} key={side}>
@@ -47,14 +51,16 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
         const value = s.isMatchTiebreak ? s.tiebreak?.[side] ?? 0 : s[side];
         const won = s.winner === side;
         return (
-          <View key={i} style={[styles.cell, { opacity: s.winner && !won ? 0.5 : 1 }]}>
+          <View key={i} style={[styles.cell, { opacity: s.winner && !won ? 0.45 : 1, backgroundColor: tileBg, minWidth: compact ? 24 : 34, borderRadius: compact ? 5 : 7 }]}>
             <RollingText value={String(value)} height={lineH} style={{ color: fg, fontFamily: t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
+            {hinge}
           </View>
         );
       })}
       {!state.winner ? (
-        <View style={[styles.game, { backgroundColor: t.color.ball, minWidth: compact ? 40 : 60 }]}>
+        <View style={[styles.game, { backgroundColor: t.color.ball, minWidth: compact ? 40 : 60, borderRadius: compact ? 6 : 9 }]}>
           <RollingText value={game[side]} height={lineH} style={{ color: t.color.onBall, fontFamily: t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
+          {hinge}
         </View>
       ) : null}
     </View>
@@ -70,8 +76,9 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
               backgroundColor: bg,
               borderWidth: t.isHighContrast && !overlay ? 2 : 0,
               borderColor: t.color.border,
-              borderRadius: compact ? 14 : 22,
+              borderRadius: compact ? 14 : 24,
               padding: compact ? 8 : 16,
+              paddingVertical: compact ? 8 : 14,
             },
           ]}
         >
@@ -92,8 +99,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   serveDot: { width: 9, height: 9, borderRadius: 5 },
   name: { flex: 1 },
-  cell: { minWidth: 26, alignItems: 'center' },
-  game: { borderRadius: 11, alignItems: 'center', paddingHorizontal: 8 },
+  cell: { alignItems: 'center', overflow: 'hidden', paddingHorizontal: 2 },
+  game: { alignItems: 'center', paddingHorizontal: 8, overflow: 'hidden' },
+  hinge: { position: 'absolute', left: 0, right: 0, top: '50%', height: StyleSheet.hairlineWidth * 2 },
   divider: { height: 1, marginVertical: 3 },
   call: { fontSize: 12, letterSpacing: 1.4, marginTop: 8, textAlign: 'right' },
 });

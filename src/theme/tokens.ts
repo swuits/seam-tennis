@@ -1,39 +1,46 @@
 /**
- * Seam design tokens.
+ * Seam design tokens — "Centre Court Editorial".
  *
- * Direction: "centre court" — a bright white canvas, optic tennis-ball yellow and
- * umpire-chair red, with near-black ink for text. Yellow is always a FILL under ink
- * text (yellow text on white is unreadable); red carries white text at ≥ 4.5:1.
+ * A white page, near-black ink, and one optic-yellow accent used sparingly (the ball).
+ * Red is reserved for "live" and recording. Primary actions are ink pills, not colour blocks.
+ * Depth comes from hairlines and a soft, low shadow; the only dark surface is the scoreboard,
+ * styled after the hand-turned green boards at grass-court tournaments.
  *
  * Contrast (light theme, WCAG):
- *   ink #0F1115 on white ............ 18.9 : 1
- *   muted #5C626C on white .......... 6.0 : 1
- *   white on red #D12A1B ............ 5.0 : 1
- *   ink on ball #E1F53E ............. 16.2 : 1
+ *   ink #0E0F12 on white ............ 19.1 : 1
+ *   muted #626771 on white .......... 5.6 : 1
+ *   white on ink .................... 19.1 : 1
+ *   ink on ball #E1F53E ............. 16.3 : 1
+ *   white on board #123B2C .......... 12.6 : 1
  * The high-contrast palette meets AAA (7:1) everywhere.
  */
 
 export interface Palette {
   bg: string;
   surface: string;
+  /** Quiet fill for inputs, chips and secondary panels. */
   surfaceAlt: string;
   border: string;
+  /** Stronger hairline for dividers that must read on white. */
+  hairline: string;
   text: string;
   textMuted: string;
-  /** Primary action fill (red) and its text. */
+  /** Decorative only (dividers, barcode, disabled glyphs) — never for readable text: it fails AA. */
+  textFaint: string;
+  /** Primary action fill (ink) and its text. */
   primary: string;
   onPrimary: string;
-  /** Selected state for chips / segmented controls (calm, not shouting). */
+  /** Selected state for chips / segmented controls. */
   selected: string;
   onSelected: string;
-  /** Dark "ink" panels (scoreboard) and their text/accent. */
+  /** The scoreboard panel and its text/accent. */
   ink: string;
   onInk: string;
   inkAccent: string;
-  /** Optic-yellow ball accent, always used as a fill under ink text. */
+  /** Optic-yellow ball accent, always a fill under ink text. */
   ball: string;
   onBall: string;
-  /** "Me" (yellow) and "opponent" (red) — fills only, never text colours. */
+  /** "Me" and "opponent" markers (dots, chart fills) — never the only cue. */
   me: string;
   onMe: string;
   opp: string;
@@ -43,26 +50,30 @@ export interface Palette {
   recording: string;
   focus: string;
   scrim: string;
-  /** Soft drop shadow for white-on-white separation. */
   shadow: string;
+  /** Translucent chrome (floating tab bar, sticky header) over content. */
+  chrome: string;
 }
 
 const BALL = '#E1F53E';
 const RED = '#D12A1B';
-const INK = '#0F1115';
+const INK = '#0E0F12';
+const BOARD = '#123B2C';
 
 export const light: Palette = {
   bg: '#FFFFFF',
   surface: '#FFFFFF',
-  surfaceAlt: '#F4F4F1',
-  border: '#E6E6E1',
+  surfaceAlt: '#F5F5F2',
+  border: '#ECECE7',
+  hairline: '#E2E2DC',
   text: INK,
-  textMuted: '#5C626C',
-  primary: RED,
+  textMuted: '#626771',
+  textFaint: '#A3A7AE',
+  primary: INK,
   onPrimary: '#FFFFFF',
   selected: INK,
   onSelected: '#FFFFFF',
-  ink: INK,
+  ink: BOARD,
   onInk: '#FFFFFF',
   inkAccent: BALL,
   ball: BALL,
@@ -75,29 +86,32 @@ export const light: Palette = {
   success: '#1F7A45',
   recording: '#E8382A',
   focus: '#1F5FD6',
-  scrim: 'rgba(15,17,21,0.45)',
-  shadow: 'rgba(15,17,21,0.10)',
+  scrim: 'rgba(14,15,18,0.40)',
+  shadow: 'rgba(14,15,18,0.08)',
+  chrome: 'rgba(255,255,255,0.78)',
 };
 
 export const dark: Palette = {
   bg: '#0B0C0E',
-  surface: '#16181C',
-  surfaceAlt: '#1F2227',
-  border: '#2C3036',
+  surface: '#141619',
+  surfaceAlt: '#1C1F23',
+  border: '#262A30',
+  hairline: '#30353C',
   text: '#F5F5F2',
   textMuted: '#A5ABB4',
-  primary: '#FF4A3A',
+  textFaint: '#6B717A',
+  primary: '#F5F5F2',
   onPrimary: '#0B0C0E',
   selected: '#F5F5F2',
   onSelected: '#0B0C0E',
-  ink: '#16181C',
+  ink: '#0F2B21',
   onInk: '#F5F5F2',
   inkAccent: BALL,
   ball: BALL,
   onBall: INK,
   me: BALL,
   onMe: INK,
-  opp: '#FF4A3A',
+  opp: '#FF5A4A',
   onOpp: '#0B0C0E',
   danger: '#FF8A80',
   success: '#7BD3A0',
@@ -105,6 +119,7 @@ export const dark: Palette = {
   focus: BALL,
   scrim: 'rgba(0,0,0,0.6)',
   shadow: 'rgba(0,0,0,0.5)',
+  chrome: 'rgba(20,22,25,0.78)',
 };
 
 export const highContrast: Palette = {
@@ -112,8 +127,10 @@ export const highContrast: Palette = {
   surface: '#000000',
   surfaceAlt: '#141414',
   border: '#FFFFFF',
+  hairline: '#FFFFFF',
   text: '#FFFFFF',
   textMuted: '#E6E6E6',
+  textFaint: '#CCCCCC',
   primary: '#FFE600',
   onPrimary: '#000000',
   selected: '#FFFFFF',
@@ -133,11 +150,15 @@ export const highContrast: Palette = {
   focus: '#FFFFFF',
   scrim: 'rgba(0,0,0,0.85)',
   shadow: 'transparent',
+  chrome: '#000000',
 };
+
+/** Surface colours for clay, grass, hard and indoor courts (also used for stamps). */
+export const courts = { clay: '#C4622D', grass: '#3E7B3A', hard: '#2E5EAA', indoor: '#5A5F69', carpet: '#7A4E8C' } as const;
 
 export const space = { xxs: 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 
-export const radius = { sm: 10, md: 16, lg: 24, pill: 999 } as const;
+export const radius = { sm: 12, md: 18, lg: 24, xl: 30, pill: 999 } as const;
 
 /**
  * Type pairing (chosen from an 8-way specimen test): Instrument Serif carries the
@@ -148,6 +169,8 @@ export const fonts = {
   serif: 'InstrumentSerif_400Regular',
   serifItalic: 'InstrumentSerif_400Regular_Italic',
   display: 'Geist_700Bold',
+  /** Big, light numerals (stats, ratings): thin weight reads expensive at large sizes. */
+  numeral: 'Geist_300Light',
   displayMedium: 'Geist_600SemiBold',
   body: 'Geist_400Regular',
   bodyMedium: 'Geist_500Medium',
