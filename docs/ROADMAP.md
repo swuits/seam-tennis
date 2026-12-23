@@ -1,6 +1,6 @@
 # Roadmap
 
-## Next: computer vision (agreed to come later)
+## Next: computer vision (agreed to come later; see [CV-RESEARCH.md](CV-RESEARCH.md) for the vetted open-source stack)
 - **Ball tracking:** an on-device detector (e.g. a small YOLO model via `react-native-fast-tflite` / ONNX in a frame processor) plus a court homography from the four corners of the court.
 - **Automatic line calls:** project the bounce frame onto the court model. The review screen's frame stepper and zoom already provide the manual workflow.
 - **Automatic shot speed and placement:** reuse the same homography. Today's two-tap estimator becomes the fallback.
