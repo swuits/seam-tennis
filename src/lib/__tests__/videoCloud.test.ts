@@ -52,7 +52,7 @@ describe('backupVideo', () => {
 
   test('fails clearly when the file is gone or the upload is rejected', async () => {
     const m = seedMatch();
-    await expect(backupVideo('match', m.id, [{ index: 0, uri: 'missing', offset: 0 }])).rejects.toThrow('missing on this device');
+    await expect(backupVideo('match', m.id, [{ index: 0, uri: 'missing', offset: 0 }])).rejects.toThrow("isn't on this device any more");
     mockExpoFetch.mockResolvedValueOnce({ ok: false, status: 413 });
     await expect(backupVideo('match', m.id, [{ index: 0, uri: 'file:///x.mov', offset: 0 }])).rejects.toThrow('over the 50 MB upload limit');
   });

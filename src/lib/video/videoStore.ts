@@ -17,8 +17,51 @@ export async function saveSegment(ownerId: string, index: number, sourceUri: str
   const target = new File(dir, `seg-${index}.${ext}`);
   if (target.exists) target.delete();
   const source = new File(sourceUri);
-  source.move(target);
-  return source.uri;
+  // `move` is asynchronous: wait for it, and return where the file now lives. (Returning
+  // `source.uri` straight away gave the old camera-cache path, so saved videos looked missing.)
+  await source.move(target);
+  return target.uri;
+}
+
+/**
+ * Every place a segment's file could be, best first:
+ *  1. the saved path;
+ *  2. where Seam keeps it (<documents>/videos/<owner>/seg-<index>.*) — fixes recordings made
+ *     before v0.6.1, which saved the camera-cache path even though the file had been moved;
+ *  3. the saved path moved onto this install's folders — iOS gives the app a new container
+ *     folder on every reinstall or update, so absolute paths go stale.
+ */
+function candidates(seg: VideoSegment, ownerId?: string): File[] {
+  const out: File[] = [];
+  const add = (make: () => File) => {
+    try {
+      out.push(make());
+    } catch {
+      // Not a valid path on this device; skip it.
+    }
+  };
+  add(() => new File(seg.uri));
+  if (ownerId) {
+    for (const ext of ['mov', 'mp4']) add(() => new File(ownerDir(ownerId), `seg-${seg.index}.${ext}`));
+  }
+  const rebase = (marker: string, base: Directory) => {
+    const i = seg.uri.indexOf(marker);
+    if (i >= 0) add(() => new File(base, ...decodeURIComponent(seg.uri.slice(i + marker.length)).split('/')));
+  };
+  rebase('/Documents/', Paths.document);
+  rebase('/Library/Caches/', Paths.cache);
+  return out;
+}
+
+function findLocal(seg: VideoSegment, ownerId?: string): File | null {
+  for (const f of candidates(seg, ownerId)) {
+    try {
+      if (f.exists) return f;
+    } catch {
+      // Unreadable candidate; try the next one.
+    }
+  }
+  return null;
 }
 
 /** Native segments are complete as soon as they are saved; nothing to recover. */
@@ -26,15 +69,9 @@ export async function recoverPending(_ownerId: string): Promise<{ index: number;
   return [];
 }
 
-export async function resolvePlayable(seg: VideoSegment): Promise<string | null> {
+export async function resolvePlayable(seg: VideoSegment, ownerId?: string): Promise<string | null> {
   if (/^https?:\/\//.test(seg.uri)) return seg.uri;
-  try {
-    const f = new File(seg.uri);
-    if (f.exists) return f.uri;
-  } catch {
-    // Fall through to the remote copy.
-  }
-  return null;
+  return findLocal(seg, ownerId)?.uri ?? null;
 }
 
 export async function readSegmentBlob(_seg: VideoSegment): Promise<Blob | null> {
@@ -46,11 +83,6 @@ export async function deleteOwner(ownerId: string): Promise<void> {
   if (dir.exists) dir.delete();
 }
 
-export function localFileFor(seg: VideoSegment): File | null {
-  try {
-    const f = new File(seg.uri);
-    return f.exists ? f : null;
-  } catch {
-    return null;
-  }
+export function localFileFor(seg: VideoSegment, ownerId?: string): File | null {
+  return findLocal(seg, ownerId);
 }

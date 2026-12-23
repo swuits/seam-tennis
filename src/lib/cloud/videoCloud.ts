@@ -32,7 +32,7 @@ export function tooLargeMessage(index: number, bytes: number): string {
   return `Video part ${index + 1} is ${mb(bytes)}, over the ${mb(MAX_UPLOAD_BYTES)} upload limit. New recordings are saved in 1-minute parts to stay under it.`;
 }
 
-async function uploadOne(path: string, seg: VideoSegment): Promise<void> {
+async function uploadOne(path: string, seg: VideoSegment, ownerId: string): Promise<void> {
   const sb = requireSupabase();
   const { data, error } = await sb.storage.from('videos').createSignedUploadUrl(path, { upsert: true });
   if (error || !data) throw new Error(`Upload could not start: ${error?.message ?? 'unknown error'}`);
@@ -44,8 +44,8 @@ async function uploadOne(path: string, seg: VideoSegment): Promise<void> {
     if (res.error) throw new Error(`Upload failed: ${res.error.message}`);
     return;
   }
-  const file = localFileFor(seg);
-  if (!file) throw new Error('Video segment is missing on this device.');
+  const file = localFileFor(seg, ownerId);
+  if (!file) throw new Error(`Video part ${seg.index + 1} isn't on this device any more. It may have been recorded on another device, or removed when Seam was deleted and reinstalled.`);
   const size = typeof file.size === 'number' ? file.size : 0;
   if (size > MAX_UPLOAD_BYTES) throw new Error(tooLargeMessage(seg.index, size));
   const res = await expoFetch(data.signedUrl, { method: 'PUT', body: file, headers: { 'content-type': mimeFor(extFor(seg)) } });
@@ -65,7 +65,7 @@ export async function backupVideo(kind: 'match' | 'session', ownerId: string, se
   let done = 0;
   for (const seg of todo) {
     const path = `${uid}/${ownerId}/seg-${seg.index}.${extFor(seg)}`;
-    await uploadOne(path, seg);
+    await uploadOne(path, seg, ownerId);
     const updated = { ...seg, remotePath: path };
     if (kind === 'match') useAppStore.getState().addMatchSegment(ownerId, updated);
     else useAppStore.getState().addSessionSegment(ownerId, updated);

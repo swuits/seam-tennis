@@ -35,7 +35,7 @@ interface Props {
 
 export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: Props) {
   const t = useTheme();
-  const { player, time, seek, error, isPlaying } = useSegmentPlayer(segments, startAt);
+  const { player, time, seek, error, isPlaying } = useSegmentPlayer(segments, startAt, match.id);
   const [filter, setFilter] = useState<Filter>('all');
   const [skipDead, setSkipDead] = useState(true);
   const [rate, setRate] = useState(1);

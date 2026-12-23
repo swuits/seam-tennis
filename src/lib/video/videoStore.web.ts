@@ -103,6 +103,6 @@ export async function deleteOwner(owner: string): Promise<void> {
   await tx('chunks', 'readwrite', (s) => s.delete(range));
 }
 
-export function localFileFor(): null {
+export function localFileFor(_seg?: VideoSegment, _ownerId?: string): null {
   return null;
 }

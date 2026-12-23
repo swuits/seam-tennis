@@ -10,13 +10,13 @@ import { locate } from '@/domain/video';
 import { signedUrl } from '@/lib/cloud/videoCloud';
 import { resolvePlayable } from '@/lib/video/videoStore';
 
-async function sourceFor(seg: VideoSegment): Promise<string | null> {
-  const local = await resolvePlayable(seg);
+async function sourceFor(seg: VideoSegment, ownerId?: string): Promise<string | null> {
+  const local = await resolvePlayable(seg, ownerId);
   if (local) return local;
   return seg.remotePath ? signedUrl(seg.remotePath) : null;
 }
 
-export function useSegmentPlayer(segments: VideoSegment[], startAt = 0) {
+export function useSegmentPlayer(segments: VideoSegment[], startAt = 0, ownerId?: string) {
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.1;
     p.loop = false;
@@ -32,7 +32,7 @@ export function useSegmentPlayer(segments: VideoSegment[], startAt = 0) {
 
   const load = useCallback(
     async (seg: VideoSegment, localT: number, autoplay: boolean) => {
-      const src = await sourceFor(seg);
+      const src = await sourceFor(seg, ownerId);
       if (!src) {
         setError('This part of the video is not on this device. Back it up from the device that recorded it.');
         return;
@@ -44,7 +44,7 @@ export function useSegmentPlayer(segments: VideoSegment[], startAt = 0) {
       player.currentTime = localT;
       if (autoplay) player.play();
     },
-    [player],
+    [player, ownerId],
   );
 
   /** Seek to a match time, switching segment if needed. */

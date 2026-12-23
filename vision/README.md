@@ -40,7 +40,7 @@ As a background service that starts at login, keeps the Mac awake only while it 
 
 Or in the foreground for debugging: `.venv/bin/python -m seam_vision worker` (Ctrl+C to stop).
 
-The worker reads `SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `../.env.server.local`. In the app, open a match with video and tap **Analyse this match**. The **You** tab shows whether the worker is online. Jobs interrupted by a stop or a restart are re-queued automatically.
+The worker reads `SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `../.env.server.local`. In the app, matches with video are analysed and scored automatically when they end (or tap **Analyse this match**). The **You** tab shows whether the worker is online. Jobs interrupted by a stop or a restart are re-queued automatically.
 
 ## How it works
 
