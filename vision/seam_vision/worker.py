@@ -40,8 +40,32 @@ def _client():
     return create_client(url, key)
 
 
+WORKER_ID = "seam-vision"
+HEARTBEAT_EVERY_SEC = 5.0
+_last_beat = 0.0
+
+
+def heartbeat(sb, status: str = "idle", force: bool = False) -> None:
+    """Tell the app this worker is alive. Throttled; never raises (a missed beat is harmless)."""
+    global _last_beat
+    now = time.time()
+    if not force and now - _last_beat < HEARTBEAT_EVERY_SEC:
+        return
+    _last_beat = now
+    try:
+        queued = sb.table("vision_jobs").select("id", count="exact").eq("status", "queued").execute().count or 0
+        from .engine import pick_device
+
+        sb.table("vision_workers").upsert(
+            {"id": WORKER_ID, "last_seen": "now()", "status": status, "queued": queued, "device": pick_device()}
+        ).execute()
+    except Exception as e:  # noqa: BLE001 — offline blips must not kill the worker
+        print(f"heartbeat failed: {e}", flush=True)
+
+
 def _update(sb, job_id: str, **fields: Any) -> None:
     sb.table("vision_jobs").update({**fields, "updated_at": "now()"}).eq("id", job_id).execute()
+    heartbeat(sb, "busy")
 
 
 def _claim(sb) -> Optional[dict]:
@@ -103,13 +127,16 @@ def run(once: bool = False) -> int:
     sb = _client()
     signal.signal(signal.SIGINT, lambda *_: globals().__setitem__("_stop", True))
     print("Seam Vision worker ready — waiting for jobs (Ctrl+C to stop)", flush=True)
+    heartbeat(sb, "idle", force=True)
     while not _stop:
         job = _claim(sb)
         if job is None:
+            heartbeat(sb, "idle")
             if once:
                 return 0
             time.sleep(POLL_SEC)
             continue
+        heartbeat(sb, "busy", force=True)
         print(f"job {job['id']} for match {job['match_id']}", flush=True)
         try:
             process(sb, job)
@@ -117,4 +144,5 @@ def run(once: bool = False) -> int:
         except Exception as e:  # report every failure back to the app, keep serving other jobs
             traceback.print_exc()
             _update(sb, job["id"], status="error", message=str(e)[:480])
+        heartbeat(sb, "idle", force=True)
     return 0

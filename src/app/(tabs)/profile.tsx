@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Controls';
 import { Card, Screen, Section } from '@/components/ui/Screen';
+import { WorkerStatus } from '@/components/vision/WorkerStatus';
 import { winLossRecord } from '@/domain/practice';
 import { useAuth } from '@/lib/auth';
 import { isCloudEnabled } from '@/lib/supabase';
@@ -95,6 +96,15 @@ export default function Profile() {
           )}
         </Card>
       </Section>
+
+      {session ? (
+        <Section title="Seam Vision worker">
+          <Card>
+            <Text style={[t.type.small, { marginBottom: 10 }]}>Ball tracking and line calls run on your Mac. This shows whether it's ready.</Text>
+            <WorkerStatus />
+          </Card>
+        </Section>
+      ) : null}
 
       <Section title="Weekly goals">
         <Card>

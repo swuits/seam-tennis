@@ -13,6 +13,7 @@ import { refreshVision, requestVision } from '@/lib/cloud/vision';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { CourtMap, MapBounce } from './CourtMap';
+import { WorkerStatus } from './WorkerStatus';
 
 const POLL_MS = 4000;
 
@@ -69,6 +70,11 @@ export function VisionCard({ match }: { match: Match }) {
         <Text style={t.type.heading}>Seam Vision</Text>
         <Text style={t.type.label}>Ball · court · line calls</Text>
       </View>
+      {session && entry?.status !== 'done' ? (
+        <View style={{ marginBottom: 12 }}>
+          <WorkerStatus />
+        </View>
+      ) : null}
 
       {!entry || entry.status === 'idle' || entry.status === 'error' ? (
         <View style={{ gap: 10 }}>

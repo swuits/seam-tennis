@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { Match } from '@/domain/types';
-import { VisionResult } from '@/domain/vision';
+import { VisionResult, WorkerHeartbeat } from '@/domain/vision';
 import { useAppStore, VisionEntry } from '@/store/useAppStore';
 import { requireSupabase } from '../supabase';
 
@@ -95,4 +95,14 @@ export async function loadBallTrack(matchId: string): Promise<VisionResult['ball
   const result = await downloadResult(path);
   ballCache.set(matchId, result.ball);
   return result.ball;
+}
+
+const heartbeatShape = z.object({ last_seen: z.string(), status: z.enum(['idle', 'busy']), queued: z.number() });
+
+/** Latest worker heartbeat, or null if none has ever been recorded. */
+export async function fetchWorkerHeartbeat(): Promise<WorkerHeartbeat | null> {
+  const { data, error } = await requireSupabase().from('vision_workers').select('last_seen,status,queued').order('last_seen', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error('Could not check the worker.');
+  const parsed = heartbeatShape.safeParse(data);
+  return parsed.success ? parsed.data : null;
 }

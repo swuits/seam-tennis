@@ -122,3 +122,30 @@ describe('overlay helpers', () => {
     expect(containRect(0, 0, 1, 1)).toEqual({ x: 0, y: 0, w: 0, h: 0 });
   });
 });
+
+describe('worker status', () => {
+  const { workerState, describeWorker } = jest.requireActual('../vision') as typeof import('../vision');
+  const now = Date.parse('2026-12-23T04:30:00Z');
+  const beat = (secondsAgo: number, status: 'idle' | 'busy' = 'idle', queued = 0) => ({
+    last_seen: new Date(now - secondsAgo * 1000).toISOString(),
+    status,
+    queued,
+  });
+
+  test('fresh heartbeats are online; stale or missing ones are offline', () => {
+    expect(workerState(beat(5), now)).toEqual({ kind: 'online', busy: false, queued: 0, ageSec: 5 });
+    expect(workerState(beat(31), now).kind).toBe('offline');
+    expect(workerState(null, now)).toEqual({ kind: 'offline', lastSeenSec: null });
+    expect(workerState({ last_seen: 'garbage', status: 'idle', queued: 0 }, now)).toEqual({ kind: 'offline', lastSeenSec: null });
+  });
+
+  test('human-readable descriptions', () => {
+    expect(describeWorker(workerState(beat(2), now))).toBe('Worker online · ready');
+    expect(describeWorker(workerState(beat(2, 'idle', 2), now))).toBe('Worker online · 2 waiting');
+    expect(describeWorker(workerState(beat(2, 'busy'), now))).toBe('Worker busy · analysing a match');
+    expect(describeWorker(workerState(beat(2, 'busy', 1), now))).toBe('Worker busy · 1 waiting');
+    expect(describeWorker(workerState(beat(600), now))).toBe('Worker offline — last seen 10 min ago');
+    expect(describeWorker(workerState(beat(7200), now))).toBe('Worker offline — last seen 2 h ago');
+    expect(describeWorker(workerState(null, now))).toBe('Worker offline — it has never connected');
+  });
+});

@@ -183,3 +183,35 @@ export function containRect(boxW: number, boxH: number, videoW: number, videoH: 
   const h = videoH * scale;
   return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
 }
+
+export interface WorkerHeartbeat {
+  last_seen: string;
+  status: 'idle' | 'busy';
+  queued: number;
+}
+
+export type WorkerState =
+  | { kind: 'online'; busy: boolean; queued: number; ageSec: number }
+  | { kind: 'offline'; lastSeenSec: number | null };
+
+/** A worker that hasn't checked in for this long is treated as offline. */
+export const WORKER_STALE_SEC = 30;
+
+export function workerState(beat: WorkerHeartbeat | null, now: number = Date.now()): WorkerState {
+  if (!beat) return { kind: 'offline', lastSeenSec: null };
+  const ageSec = Math.max(0, (now - Date.parse(beat.last_seen)) / 1000);
+  if (!Number.isFinite(ageSec) || ageSec > WORKER_STALE_SEC) {
+    return { kind: 'offline', lastSeenSec: Number.isFinite(ageSec) ? ageSec : null };
+  }
+  return { kind: 'online', busy: beat.status === 'busy', queued: Math.max(0, beat.queued), ageSec };
+}
+
+export function describeWorker(state: WorkerState): string {
+  if (state.kind === 'offline') {
+    if (state.lastSeenSec === null) return 'Worker offline — it has never connected';
+    const mins = Math.round(state.lastSeenSec / 60);
+    return mins < 60 ? `Worker offline — last seen ${Math.max(1, mins)} min ago` : `Worker offline — last seen ${Math.round(mins / 60)} h ago`;
+  }
+  if (!state.busy) return state.queued ? `Worker online · ${state.queued} waiting` : 'Worker online · ready';
+  return state.queued ? `Worker busy · ${state.queued} waiting` : 'Worker busy · analysing a match';
+}
