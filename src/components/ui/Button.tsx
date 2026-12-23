@@ -30,7 +30,6 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
   };
   const c = palette[variant];
   const height = Math.max(t.minTouch, size === 'lg' ? 60 : 50);
-  const raised = variant === 'primary' || variant === 'ball';
   return (
     <PressableScale
       testID={testID}
@@ -52,7 +51,6 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
           borderWidth: focused ? 3 : variant === 'secondary' || variant === 'danger' ? 1.5 : 0,
           opacity: disabled ? 0.45 : 1,
         },
-        raised && !t.isHighContrast ? { shadowColor: c.bg, shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 } : null,
         style,
       ]}
     >

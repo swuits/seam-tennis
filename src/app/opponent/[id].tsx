@@ -32,7 +32,7 @@ export default function Opponent() {
     <Screen eyebrow="Head to head" title={opponent.name}>
       <Card tone="ink" style={{ marginTop: 12, padding: 20 }}>
         <Text style={[t.type.label, { color: t.color.onInk, opacity: 0.75 }]}>Your record</Text>
-        <Text accessibilityLabel={`${h.wins} wins, ${h.losses} losses`} style={{ fontFamily: t.fonts.display, fontSize: 56, color: t.color.inkAccent }}>
+        <Text accessibilityLabel={`${h.wins} wins, ${h.losses} losses`} style={{ fontFamily: t.fonts.serif, fontSize: 72, lineHeight: 76, letterSpacing: -1.5, color: t.color.inkAccent }}>
           {h.wins}–{h.losses}
         </Text>
         <Text style={[t.type.small, { color: t.color.onInk, opacity: 0.85 }]}>

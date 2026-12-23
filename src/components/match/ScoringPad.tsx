@@ -61,7 +61,6 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
         style={[
           styles.big,
           { height, backgroundColor: bg, opacity: disabled ? 0.4 : 1 },
-          !t.isHighContrast ? { shadowColor: bg, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6 } : null,
         ]}
       >
         <Text style={{ color: fg, fontFamily: t.fonts.display, fontSize: 22 * Math.min(t.touchScale, 1.25) }}>{label}</Text>

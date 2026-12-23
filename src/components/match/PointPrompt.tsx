@@ -45,7 +45,7 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
       exiting={sheetOut}
       accessibilityViewIsModal
       accessibilityLiveRegion="assertive"
-      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.ball, shadowColor: '#0F1115', shadowOpacity: t.isDark ? 0 : 0.14, shadowRadius: 28, shadowOffset: { width: 0, height: 12 }, elevation: 10 }]}
+      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.ball }]}
     >
       <Text style={t.type.label}>Point over · {detected.rallyEstimate}-shot rally{detected.hadFault ? ' · 2nd serve' : ''}</Text>
       <Text style={[t.type.title, { marginVertical: 8 }]}>Who won it?</Text>

@@ -139,12 +139,19 @@ export const space = { xxs: 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32, xxl: 48 } 
 
 export const radius = { sm: 10, md: 16, lg: 24, pill: 999 } as const;
 
+/**
+ * Type pairing (chosen from an 8-way specimen test): Instrument Serif carries the
+ * editorial voice — headlines and hero numbers — while Geist does every functional job.
+ * Scoreboards and buttons use Geist Bold with tabular figures so digits never jitter.
+ */
 export const fonts = {
-  display: 'Archivo_800ExtraBold',
-  displayMedium: 'Archivo_600SemiBold',
-  body: 'Inter_400Regular',
-  bodyMedium: 'Inter_500Medium',
-  bodyBold: 'Inter_700Bold',
+  serif: 'InstrumentSerif_400Regular',
+  serifItalic: 'InstrumentSerif_400Regular_Italic',
+  display: 'Geist_700Bold',
+  displayMedium: 'Geist_600SemiBold',
+  body: 'Geist_400Regular',
+  bodyMedium: 'Geist_500Medium',
+  bodyBold: 'Geist_600SemiBold',
 } as const;
 
 /** Minimum touch target (Apple HIG 44pt, Material 48dp: we use 48). */

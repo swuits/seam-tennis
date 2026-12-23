@@ -7,7 +7,7 @@ interface Props {
   children: ReactNode;
   scroll?: boolean;
   /** Large editorial title at the top of the screen. */
-  title?: string;
+  title?: ReactNode;
   eyebrow?: string;
   right?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
@@ -66,14 +66,10 @@ type Tone = 'surface' | 'alt' | 'ink' | 'ball';
 /** Soft, layered shadow that separates white surfaces from a white page. */
 export function useElevation(level: 1 | 2 = 1): ViewStyle {
   const t = useTheme();
-  if (t.isHighContrast || t.isDark) return {};
-  return {
-    shadowColor: '#0F1115',
-    shadowOpacity: level === 2 ? 0.1 : 0.06,
-    shadowRadius: level === 2 ? 24 : 14,
-    shadowOffset: { width: 0, height: level === 2 ? 10 : 4 },
-    elevation: level === 2 ? 6 : 2,
-  };
+  // Flat by design: depth comes from hairline edges and tone, not glow. Only floating
+  // sheets (level 2) get a faint neutral shadow.
+  if (t.isHighContrast || t.isDark || level === 1) return {};
+  return { shadowColor: '#0F1115', shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 4 };
 }
 
 export function Card({ children, style, tone = 'surface' }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: Tone }) {

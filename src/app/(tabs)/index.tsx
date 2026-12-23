@@ -2,6 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { CourtLines } from '@/components/brand/CourtLines';
 import { SeamMark } from '@/components/brand/SeamMark';
 import { MatchRow } from '@/components/match/MatchRow';
 import { Button } from '@/components/ui/Button';
@@ -46,7 +47,11 @@ export default function Home() {
   const serveGoal = Math.round(goals.firstServePct * 100);
 
   return (
-    <Screen eyebrow={`${greeting}${myName ? `, ${myName}` : ''}`} title="Every point, kept." right={<SeamMark size={56} decorative />}>
+    <Screen eyebrow={`${greeting}${myName ? `, ${myName}` : ''}`} title={
+        <>
+          Every point, <Text style={{ fontFamily: t.fonts.serifItalic }}>kept.</Text>
+        </>
+      } right={<SeamMark size={56} decorative />}>
       {live ? (
         <Rise index={0}>
           <Card style={{ marginTop: 16 }}>
@@ -73,13 +78,16 @@ export default function Home() {
       </Rise>
 
       <Rise index={2}>
-        <Card tone="ball" style={{ marginTop: 22, padding: 20 }}>
+        <Card tone="ball" style={{ marginTop: 22, padding: 20, overflow: 'hidden' }}>
+          <View style={styles.courtMotif} pointerEvents="none">
+            <CourtLines width={120} color="rgba(15,17,21,0.13)" />
+          </View>
           <View style={styles.weekHead}>
             <View>
               <Text style={[t.type.label, { color: t.color.onBall, opacity: 0.7 }]}>This week</Text>
               <Text
                 accessibilityLabel={streak > 0 ? `${streak} day streak` : 'No streak yet'}
-                style={{ fontFamily: t.fonts.display, fontSize: 34, letterSpacing: -0.8, color: t.color.onBall, marginTop: 2 }}
+                style={{ fontFamily: t.fonts.serif, fontSize: 44, lineHeight: 46, letterSpacing: -0.8, color: t.color.onBall, marginTop: 4 }}
               >
                 {streak > 0 ? `${streak}-day streak` : 'Start a streak'}
               </Text>
@@ -128,4 +136,5 @@ const styles = StyleSheet.create({
   weekHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 },
   meterHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   record: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  courtMotif: { position: 'absolute', right: 64, top: -150, transform: [{ rotate: '90deg' }] },
 });

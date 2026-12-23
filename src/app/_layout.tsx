@@ -1,5 +1,5 @@
-import { Archivo_600SemiBold, Archivo_800ExtraBold } from '@expo-google-fonts/archivo';
-import { Inter_400Regular, Inter_500Medium, Inter_700Bold } from '@expo-google-fonts/inter';
+import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold } from '@expo-google-fonts/geist';
+import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -17,7 +17,7 @@ function Navigator() {
   const header = {
     headerStyle: { backgroundColor: t.color.bg },
     headerTintColor: t.color.text,
-    headerTitleStyle: { fontFamily: t.fonts.displayMedium },
+    headerTitleStyle: { fontFamily: t.fonts.displayMedium, fontSize: 16 },
     headerShadowVisible: false,
     contentStyle: { backgroundColor: t.color.bg },
     // Native iOS push/pop (interactive swipe-back), fade for reduced motion.
@@ -43,7 +43,7 @@ function Navigator() {
 }
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({ Archivo_600SemiBold, Archivo_800ExtraBold, Inter_400Regular, Inter_500Medium, Inter_700Bold });
+  const [loaded, error] = useFonts({ InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic, Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold });
 
   useEffect(() => {
     if (loaded || error) SplashScreen.hideAsync().catch(() => undefined);

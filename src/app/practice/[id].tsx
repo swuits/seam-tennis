@@ -120,7 +120,7 @@ export default function PracticeSessionScreen() {
           <Text
             accessibilityLiveRegion="polite"
             accessibilityLabel={`${summary.made} of ${summary.total}${summary.rate !== null ? `, ${Math.round(summary.rate * 100)} percent` : ''}`}
-            style={{ fontFamily: t.fonts.display, fontSize: 64, color: t.color.text, fontVariant: ['tabular-nums'] }}
+            style={{ fontFamily: t.fonts.serif, fontSize: 84, lineHeight: 88, letterSpacing: -2, color: t.color.text, fontVariant: ['tabular-nums'] }}
           >
             {summary.rate !== null ? `${Math.round(summary.rate * 100)}%` : '—'}
           </Text>
