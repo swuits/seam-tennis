@@ -12,6 +12,7 @@ import { backupVideo } from '@/lib/cloud/videoCloud';
 import { refreshVision, requestVision } from '@/lib/cloud/vision';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
+import { serifLine } from '@/theme/tokens';
 import { CourtMap, MapBounce } from './CourtMap';
 import { WorkerStatus } from './WorkerStatus';
 
@@ -107,7 +108,7 @@ export function VisionCard({ match }: { match: Match }) {
             ].map((k) => (
               <View key={k.label} style={[styles.kpi, { backgroundColor: t.color.surfaceAlt }]} accessible accessibilityLabel={`${k.label}: ${k.value} ${k.unit ?? ''}`}>
                 <Text style={t.type.label}>{k.label}</Text>
-                <Text style={{ fontFamily: t.fonts.serif, fontSize: 30, lineHeight: 34, color: t.color.text }}>
+                <Text style={{ fontFamily: t.fonts.serif, fontSize: 30, lineHeight: serifLine(30), color: t.color.text }}>
                   {k.value}
                   {k.unit && k.value !== '—' ? <Text style={[t.type.small, { fontSize: 12 }]}> {k.unit}</Text> : null}
                 </Text>

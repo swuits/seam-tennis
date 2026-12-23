@@ -11,6 +11,7 @@ import { Card, Screen, Section } from '@/components/ui/Screen';
 import { playStreak, weeklyProgress, winLossRecord } from '@/domain/practice';
 import { selectMatches, selectSessions, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
+import { serifLine } from '@/theme/tokens';
 
 function Meter({ label, value, pct }: { label: string; value: string; pct: number }) {
   const t = useTheme();
@@ -87,7 +88,7 @@ export default function Home() {
               <Text style={[t.type.label, { color: t.color.onBall, opacity: 0.7 }]}>This week</Text>
               <Text
                 accessibilityLabel={streak > 0 ? `${streak} day streak` : 'No streak yet'}
-                style={{ fontFamily: t.fonts.serif, fontSize: 44, lineHeight: 46, letterSpacing: -0.8, color: t.color.onBall, marginTop: 4 }}
+                style={{ fontFamily: t.fonts.serif, fontSize: 44, lineHeight: serifLine(44), letterSpacing: -0.8, color: t.color.onBall, marginTop: 4 }}
               >
                 {streak > 0 ? `${streak}-day streak` : 'Start a streak'}
               </Text>

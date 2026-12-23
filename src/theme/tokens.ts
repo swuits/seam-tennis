@@ -154,5 +154,12 @@ export const fonts = {
   bodyBold: 'Geist_600SemiBold',
 } as const;
 
+/**
+ * Line height for the serif. Instrument Serif's capitals and ascenders rise above a line box equal
+ * to the font size, and iOS clips anything outside the line box (browsers don't), so serif text
+ * always gets ~18% headroom.
+ */
+export const serifLine = (fontSize: number): number => Math.ceil(fontSize * 1.18);
+
 /** Minimum touch target (Apple HIG 44pt, Material 48dp: we use 48). */
 export const MIN_TOUCH = 48;

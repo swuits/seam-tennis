@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useContext, useMemo } from 'react';
 import { TextStyle, useColorScheme } from 'react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { dark, fonts, highContrast, light, MIN_TOUCH, Palette, radius, space } from './tokens';
+import { dark, fonts, highContrast, light, MIN_TOUCH, Palette, radius, serifLine, space } from './tokens';
 
 export interface Theme {
   color: Palette;
@@ -39,8 +39,8 @@ const build = (color: Palette, isDark: boolean, isHighContrast: boolean, large: 
     minTouch: large ? 64 : MIN_TOUCH,
     reduceMotion,
     type: {
-      hero: { fontFamily: fonts.serif, fontSize: 52, lineHeight: 52, letterSpacing: -1.2, color: color.text },
-      title: { fontFamily: fonts.serif, fontSize: 36, lineHeight: 38, letterSpacing: -0.6, color: color.text },
+      hero: { fontFamily: fonts.serif, fontSize: 52, lineHeight: serifLine(52), letterSpacing: -1.2, color: color.text },
+      title: { fontFamily: fonts.serif, fontSize: 36, lineHeight: serifLine(36), letterSpacing: -0.6, color: color.text },
       heading: { fontFamily: fonts.displayMedium, fontSize: 18, lineHeight: 24, letterSpacing: -0.3, color: color.text },
       body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 23, color: color.text },
       bodyStrong: { fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 23, color: color.text },
