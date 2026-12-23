@@ -130,3 +130,45 @@ def test_attribute_shots_falls_back_to_nearest_player():
     players = [{"t": 1.0, "nearBox": [0.4, 0.7, 0.5, 0.95], "farBox": [0.45, 0.1, 0.5, 0.25]}]
     shots = attribute_shots([1.0], [], [[1.0, 0.47, 0.18]], None, players)
     assert shots[0] == {"t": 1.0, "side": "far", "source": "player"}
+
+
+def test_keep_awake_and_requeue(monkeypatch):
+    from seam_vision import worker
+
+    started, stopped = [], []
+
+    class FakeProc:
+        def __init__(self, args):
+            started.append(args)
+
+        def terminate(self):
+            stopped.append(True)
+
+    monkeypatch.setattr(worker.shutil, "which", lambda name: "/usr/bin/caffeinate")
+    monkeypatch.setattr(worker.subprocess, "Popen", FakeProc)
+    with worker.KeepAwake():
+        pass
+    assert started == [["/usr/bin/caffeinate", "-i"]] and stopped == [True]
+
+    class Q:
+        def __init__(self):
+            self.calls = []
+
+        def table(self, name):
+            self.calls.append(("table", name))
+            return self
+
+        def update(self, fields):
+            self.calls.append(("update", fields["status"]))
+            return self
+
+        def eq(self, col, val):
+            self.calls.append(("eq", col, val))
+            return self
+
+        def execute(self):
+            return type("R", (), {"data": [{"id": "a"}, {"id": "b"}]})()
+
+    q = Q()
+    assert worker.requeue_orphans(q) == 2
+    assert ("update", "queued") in q.calls and ("eq", "status", "running") in q.calls

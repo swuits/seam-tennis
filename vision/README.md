@@ -26,14 +26,21 @@ cd vision
 
 ## Run the worker
 
+As a background service that starts at login, keeps the Mac awake only while it is analysing, and restarts itself if it crashes:
+
 ```bash
-.venv/bin/python -m seam_vision worker     # Ctrl+C to stop
+./service.sh install     # turn on (now + every login)
+./service.sh status      # is it running?
+./service.sh stop        # stop until next login
+./service.sh start       # start again
+./service.sh restart     # after updating the code
+./service.sh logs        # follow the log (Ctrl+C to quit)
+./service.sh uninstall   # stop and remove auto-start
 ```
 
-The worker reads `SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `../.env.server.local`.
-In the app, open a match with video and tap **Analyse this match** (under *Ball tracking &
-line calls*). The app uploads the video, queues a job, and shows live progress. Results
-appear on the match page (court map, calls, speeds) and as an overlay in Review.
+Or in the foreground for debugging: `.venv/bin/python -m seam_vision worker` (Ctrl+C to stop).
+
+The worker reads `SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `../.env.server.local`. In the app, open a match with video and tap **Analyse this match**. The **You** tab shows whether the worker is online. Jobs interrupted by a stop or a restart are re-queued automatically.
 
 ## How it works
 

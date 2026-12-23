@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
+import subprocess
 import tempfile
 import time
 import traceback
@@ -123,9 +125,44 @@ def process(sb, job: dict) -> None:
     _update(sb, job_id, status="done", progress=1, message=f"{len(result['bounces'])} bounces analysed", result_path=out_path)
 
 
+def requeue_orphans(sb) -> int:
+    """Jobs left 'running' by a worker that was stopped or crashed go back to the queue."""
+    res = sb.table("vision_jobs").update({"status": "queued", "progress": 0, "message": "Restarting after an interruption", "updated_at": "now()"}).eq("status", "running").execute()
+    return len(res.data or [])
+
+
+class KeepAwake:
+    """Stop macOS idle-sleeping while a job runs (no-op elsewhere); sleep resumes after."""
+
+    def __enter__(self):
+        exe = shutil.which("caffeinate")
+        self.proc = subprocess.Popen([exe, "-i"]) if exe else None
+        return self
+
+    def __exit__(self, *exc):
+        if self.proc:
+            self.proc.terminate()
+        return False
+
+
+def _nap(seconds: float) -> None:
+    """Sleep in short steps so a stop request is honoured within half a second."""
+    end = time.time() + seconds
+    while not _stop and time.time() < end:
+        time.sleep(0.5)
+
+
+def _request_stop(*_args) -> None:
+    globals()["_stop"] = True
+
+
 def run(once: bool = False) -> int:
     sb = _client()
-    signal.signal(signal.SIGINT, lambda *_: globals().__setitem__("_stop", True))
+    # Ctrl+C in a terminal, or `launchctl` stopping the service: finish cleanly.
+    signal.signal(signal.SIGINT, _request_stop)
+    signal.signal(signal.SIGTERM, _request_stop)
+    if (n := requeue_orphans(sb)):
+        print(f"re-queued {n} interrupted job(s)", flush=True)
     print("Seam Vision worker ready — waiting for jobs (Ctrl+C to stop)", flush=True)
     heartbeat(sb, "idle", force=True)
     while not _stop:
@@ -134,12 +171,13 @@ def run(once: bool = False) -> int:
             heartbeat(sb, "idle")
             if once:
                 return 0
-            time.sleep(POLL_SEC)
+            _nap(POLL_SEC)
             continue
         heartbeat(sb, "busy", force=True)
         print(f"job {job['id']} for match {job['match_id']}", flush=True)
         try:
-            process(sb, job)
+            with KeepAwake():
+                process(sb, job)
             print("  done", flush=True)
         except Exception as e:  # report every failure back to the app, keep serving other jobs
             traceback.print_exc()
