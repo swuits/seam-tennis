@@ -1,7 +1,9 @@
 import { VideoView } from 'expo-video';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Scoreboard } from '@/components/match/Scoreboard';
+import { VisionOverlay } from '@/components/vision/VisionOverlay';
+import { useAppStore } from '@/store/useAppStore';
 import { Chip } from '@/components/ui/Controls';
 import { initialState, replay } from '@/domain/scoring';
 import { Match, Point, VideoSegment } from '@/domain/types';
@@ -38,6 +40,9 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
   const [skipDead, setSkipDead] = useState(true);
   const [rate, setRate] = useState(1);
   const [zoom, setZoom] = useState(1);
+  const [stage, setStage] = useState({ w: 0, h: 0 });
+  const [showCourt, setShowCourt] = useState(true);
+  const hasVision = useAppStore((s) => Boolean(s.vision[match.id]?.result));
 
   const r = useMemo(() => replay(match.format, match.firstServer, match.points), [match]);
   const names = { me: match.myName, opp: match.opponentName };
@@ -102,9 +107,15 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
 
   return (
     <View>
-      <View style={[styles.stage, { backgroundColor: '#000' }]} accessibilityLabel="Match video" accessible={false}>
+      <View
+        style={[styles.stage, { backgroundColor: '#000' }]}
+        accessibilityLabel="Match video"
+        accessible={false}
+        onLayout={(e: LayoutChangeEvent) => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      >
         <View style={[StyleSheet.absoluteFill, { transform: [{ scale: zoom }] }]}>
-          <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} allowsPictureInPicture />
+          <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} allowsPictureInPicture />
+          {hasVision ? <VisionOverlay matchId={match.id} time={time} width={stage.w} height={stage.h} showCourt={showCourt} /> : null}
         </View>
         <View style={styles.overlay} pointerEvents="none">
           <Scoreboard state={scoreNow} format={match.format} names={names} compact overlay />
@@ -136,6 +147,7 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
         ))}
         <Chip label={zoom === 1 ? 'Zoom 2×' : zoom === 2 ? 'Zoom 3×' : 'Zoom off'} selected={zoom > 1} onPress={() => setZoom(zoom === 1 ? 2 : zoom === 2 ? 3 : 1)} />
         <Chip label="Skip dead time" selected={skipDead} onPress={() => setSkipDead(!skipDead)} />
+        {hasVision ? <Chip label="Court lines" selected={showCourt} onPress={() => setShowCourt(!showCourt)} /> : null}
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4 }}>
@@ -174,7 +186,9 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
 
 const styles = StyleSheet.create({
   stage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, overflow: 'hidden' },
-  overlay: { position: 'absolute', left: 10, top: 10, width: 240, maxWidth: '70%' },
+  // Explicit size: a web <video> ignores top/left/right/bottom and keeps its intrinsic size.
+  video: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  overlay: { position: 'absolute', left: 8, top: 8, width: 190, maxWidth: '52%' },
   clock: { position: 'absolute', right: 10, bottom: 8, color: '#fff', fontWeight: '700', fontVariant: ['tabular-nums'], backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 6, borderRadius: 6 },
   error: { position: 'absolute', left: 12, right: 12, bottom: 36, color: '#fff', textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12 },

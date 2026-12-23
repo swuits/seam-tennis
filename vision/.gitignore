@@ -1,0 +1,8 @@
+# Fetched by setup.sh — upstream code and weights have no license: personal use only, never commit.
+third_party/
+weights/
+samples/
+.venv/
+*.pt
+__pycache__/
+.pytest_cache/

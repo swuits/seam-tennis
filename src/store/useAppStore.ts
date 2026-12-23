@@ -9,6 +9,17 @@ import * as ops from '@/domain/matchOps';
 import { addAttempt, drillFromTemplate, DrillTemplate, undoAttempt } from '@/domain/practice';
 import { DEFAULT_GOALS, Goals, Match, Opponent, PracticeSession, Point, VideoSegment, Comment } from '@/domain/types';
 import { newId } from '@/lib/id';
+import { VisionResult } from '@/domain/vision';
+
+/** Seam Vision state for one match. The full ball track is not persisted (see lib/cloud/vision). */
+export interface VisionEntry {
+  jobId?: string;
+  status: 'idle' | 'queued' | 'running' | 'done' | 'error';
+  progress: number;
+  message?: string;
+  resultPath?: string;
+  result?: VisionResult;
+}
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -53,6 +64,8 @@ interface AppState {
   goals: Goals;
   settings: Settings;
   lastSyncAt: string | null;
+  vision: Record<string, VisionEntry>;
+  setVision: (matchId: string, patch: Partial<VisionEntry>) => void;
 
   createMatch: (input: Omit<ops.NewMatchInput, 'id'>) => Match;
   mutateMatch: (id: string, fn: (m: Match) => Match) => void;
@@ -106,6 +119,9 @@ export const useAppStore = create<AppState>()(
       goals: DEFAULT_GOALS,
       settings: DEFAULT_SETTINGS,
       lastSyncAt: null,
+      vision: {},
+      setVision: (matchId, patch) =>
+        set((s) => ({ vision: { ...s.vision, [matchId]: { status: 'idle', progress: 0, ...(s.vision[matchId] as VisionEntry | undefined), ...patch } } })),
 
       createMatch: (input) => {
         const opponent = get().ensureOpponent(input.opponentName);
@@ -207,7 +223,7 @@ export const useAppStore = create<AppState>()(
       clearTombstones: (ids) => set((s) => ({ tombstones: s.tombstones.filter((t) => !ids.includes(t.id)) })),
       setLastSync: (iso) => set({ lastSyncAt: iso }),
       resetAll: () =>
-        set({ matches: {}, sessions: {}, opponents: {}, tombstones: [], goals: DEFAULT_GOALS, lastSyncAt: null }),
+        set({ matches: {}, sessions: {}, opponents: {}, tombstones: [], goals: DEFAULT_GOALS, lastSyncAt: null, vision: {} }),
     }),
     {
       name: 'seam-store-v1',
@@ -221,6 +237,7 @@ export const useAppStore = create<AppState>()(
         goals: s.goals,
         settings: s.settings,
         lastSyncAt: s.lastSyncAt,
+        vision: s.vision,
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AppState>;

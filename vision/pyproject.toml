@@ -1,0 +1,27 @@
+[project]
+name = "seam-vision"
+version = "0.1.0"
+description = "Seam Vision: ball tracking, court detection, bounce detection and line calls for Seam tennis recordings (personal use)."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "torch>=2.4",
+  "torchvision>=0.19",
+  "opencv-python-headless>=4.10",
+  "numpy>=1.26,<3",
+  "scipy>=1.13",
+  "pandas>=2.2",
+  "sympy>=1.13",
+  "catboost>=1.2.7",
+  "tqdm>=4.66",
+  "ultralytics>=8.3",
+  "supabase>=2.10",
+  "gdown>=5.2",
+  "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

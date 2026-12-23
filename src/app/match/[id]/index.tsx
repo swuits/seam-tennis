@@ -6,6 +6,7 @@ import { MomentumChart } from '@/components/match/MomentumChart';
 import { PointList } from '@/components/match/PointList';
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { StatsTable } from '@/components/match/StatsTable';
+import { VisionCard } from '@/components/vision/VisionCard';
 import { Button } from '@/components/ui/Button';
 import { Card, Screen, Section } from '@/components/ui/Screen';
 import { replay } from '@/domain/scoring';
@@ -106,6 +107,12 @@ export default function MatchSummary() {
       <Section title="Momentum">
         <MomentumChart momentum={stats.momentum} names={names} setBreaks={setBreaks} />
       </Section>
+
+      {hasVideo && isCloudEnabled ? (
+        <Section title="Ball tracking & line calls">
+          <VisionCard match={match} />
+        </Section>
+      ) : null}
 
       <Section title="Stats">
         <StatsTable stats={stats} names={names} />

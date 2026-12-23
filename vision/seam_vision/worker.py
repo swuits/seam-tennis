@@ -1,0 +1,120 @@
+"""
+Seam Vision worker: processes analysis jobs queued from the app.
+
+  app ── insert vision_jobs(segments, windows) ──► Supabase ◄── this worker (secret key)
+                                                     │
+            result JSON ◄── storage {uid}/{match}/vision.json ◄── upload
+
+Run on any machine with the models (your Mac is plenty):  python -m seam_vision worker
+Reads SUPABASE_URL and SUPABASE_SECRET_KEY from the environment or ../.env.server.local.
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import tempfile
+import time
+import traceback
+from pathlib import Path
+from typing import Any, Optional
+
+from dotenv import load_dotenv
+
+from .pipeline import analyze, merge
+
+POLL_SEC = 8
+ROOT = Path(__file__).resolve().parents[2]
+_stop = False
+
+
+def _client():
+    from supabase import create_client
+
+    load_dotenv(ROOT / ".env.server.local")
+    load_dotenv(ROOT / ".env.local")
+    url = os.environ.get("SUPABASE_URL") or os.environ.get("EXPO_PUBLIC_SUPABASE_URL")
+    key = os.environ.get("SUPABASE_SECRET_KEY")
+    if not url or not key:
+        raise SystemExit("Set SUPABASE_URL and SUPABASE_SECRET_KEY (see .env.example).")
+    return create_client(url, key)
+
+
+def _update(sb, job_id: str, **fields: Any) -> None:
+    sb.table("vision_jobs").update({**fields, "updated_at": "now()"}).eq("id", job_id).execute()
+
+
+def _claim(sb) -> Optional[dict]:
+    res = sb.table("vision_jobs").select("*").eq("status", "queued").order("created_at").limit(1).execute()
+    if not res.data:
+        return None
+    job = res.data[0]
+    # Only claim it if nobody else did in the meantime.
+    claimed = sb.table("vision_jobs").update({"status": "running", "message": "Starting", "updated_at": "now()"}).eq("id", job["id"]).eq("status", "queued").execute()
+    return job if claimed.data else None
+
+
+def _windows_for(segment: dict, windows: Optional[list], duration: Optional[float]) -> Optional[list[tuple[float, float]]]:
+    """Match-clock windows → this segment's local seconds."""
+    if not windows:
+        return None
+    off = float(segment.get("offset", 0))
+    end = off + (duration or 1e9)
+    local = [(max(0.0, w[0] - off), min(end, w[1]) - off) for w in windows if w[1] > off and w[0] < end]
+    return local or []
+
+
+def _valid_path(path: str, user_id: str) -> bool:
+    parts = path.split("/")
+    return len(parts) == 3 and parts[0] == user_id and parts[2].startswith("seg-") and ".." not in path
+
+
+def process(sb, job: dict) -> None:
+    job_id, user_id, match_id = job["id"], job["user_id"], job["match_id"]
+    segments = sorted(job["segments"], key=lambda s: s.get("offset", 0))
+    parts = []
+    with tempfile.TemporaryDirectory(prefix="seam-vision-") as tmp:
+        for n, seg in enumerate(segments):
+            path = seg.get("path", "")
+            if not _valid_path(path, user_id):
+                raise ValueError(f"segment outside the owner's folder: {path}")
+            local = Path(tmp) / Path(path).name
+            _update(sb, job_id, message=f"Downloading part {n + 1} of {len(segments)}", progress=round(n / len(segments) * 0.95, 3))
+            local.write_bytes(sb.storage.from_("videos").download(path))
+            windows = _windows_for(seg, job.get("windows"), seg.get("duration"))
+            if windows == []:
+                continue  # no rallies in this segment
+
+            def progress(p: float, msg: str, n=n) -> None:
+                overall = (n + p) / len(segments) * 0.95
+                _update(sb, job_id, progress=round(min(0.95, overall), 3), message=f"{msg} (part {n + 1}/{len(segments)})")
+
+            parts.append(analyze(str(local), offset=float(seg.get("offset", 0)), windows=windows, progress=progress))
+            local.unlink(missing_ok=True)
+
+    result = merge(parts)
+    result["matchId"] = match_id
+    out_path = f"{user_id}/{match_id}/vision.json"
+    sb.storage.from_("videos").upload(out_path, json.dumps(result).encode(), {"content-type": "application/json", "upsert": "true"})
+    _update(sb, job_id, status="done", progress=1, message=f"{len(result['bounces'])} bounces analysed", result_path=out_path)
+
+
+def run(once: bool = False) -> int:
+    sb = _client()
+    signal.signal(signal.SIGINT, lambda *_: globals().__setitem__("_stop", True))
+    print("Seam Vision worker ready — waiting for jobs (Ctrl+C to stop)", flush=True)
+    while not _stop:
+        job = _claim(sb)
+        if job is None:
+            if once:
+                return 0
+            time.sleep(POLL_SEC)
+            continue
+        print(f"job {job['id']} for match {job['match_id']}", flush=True)
+        try:
+            process(sb, job)
+            print("  done", flush=True)
+        except Exception as e:  # report every failure back to the app, keep serving other jobs
+            traceback.print_exc()
+            _update(sb, job["id"], status="error", message=str(e)[:480])
+    return 0
