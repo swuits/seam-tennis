@@ -18,6 +18,7 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 | 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo", "what's the score". Works on iOS, Android and Chrome/Edge/Safari. |
 | 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
 | 🎾 | **Complete tennis scoring** | Deuce/advantage or no-ad, tiebreaks, 10-point match tiebreak, short sets, best of 1/3/5, advantage final set, correct serve rotation and change of ends. |
+| 🤖 | **Auto-scoring** | After a match, Seam Vision decides who won each point (ace, double fault, out, net, winner) with a confidence per point. Use its score, or get a second opinion on yours. |
 | ✏️ | **Edit any point** | The score is never stored, only replayed from the point list, so fixing a wrong call or inserting a forgotten point is always safe. (A top complaint about SwingVision.) |
 | 📊 | **Stats** | 1st serve %, points won on 1st/2nd serve, return points, break points won/saved, aces, double faults, winners, forced/unforced errors, longest streak, rally length, time in play. |
 | 📈 | **Momentum chart** | Running point difference with set markers, plus a text summary for screen readers. |
@@ -111,6 +112,23 @@ The app turns the results into line calls (serves are checked against the correc
 cd vision && ./setup.sh                    # once
 .venv/bin/python -m seam_vision worker     # then tap "Analyse this match" in the app
 ```
+
+### Auto-scoring: who won each point
+
+After analysis, **Score from video** decides every point:
+- **No score yet:** Seam proposes the full score with a preview, applied with one tap.
+- **You already scored it:** Seam gives a second opinion and offers one-tap fixes where it disagrees.
+
+| Seen in the video | Verdict |
+|---|---|
+| Serve in, not returned | Ace, server wins |
+| Two serves outside the box (the receiver never plays it, and the second serve comes after a pause) | Double fault, receiver wins |
+| Last ball lands outside the opponent's court | Hitter loses |
+| Last ball lands on the hitter's own half | Into the net, hitter loses |
+| Last ball lands in, not returned (or bounces twice) | Hitter wins |
+| Last landing not seen | Best guess (last hitter wins), flagged for a check |
+
+You and your opponent are told apart from the first server (set at match start) and the first serve's landing half. Seam then follows change of ends through the match. Each point gets a confidence score, and anything under 60% is marked **Check this**. The core rule is adapted from [philippdubach/tennis-vision](https://github.com/philippdubach/tennis-vision) (MIT).
 
 The upstream models are **personal use only** and are never committed. See [vision/README.md](vision/README.md) and [docs/CV-RESEARCH.md](docs/CV-RESEARCH.md).
 
