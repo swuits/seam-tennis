@@ -23,7 +23,7 @@
 
 ### Timing model
 
-Every match has a recording clock: `clockStartMs` is persisted on the match, so the clock survives an app restart. Points store `startT`/`endT` in seconds on that clock. Segments store their `offset` on the same clock. `locate()` maps any match time to a (segment, local time) pair, so playback across segments is seamless (`features/review/useSegmentPlayer.ts`).
+Every match has a recording clock: `clockStartMs` is persisted on the match, so the clock survives an app restart. Points store `startT`/`endT` in seconds on that clock. Segments store their `offset` on the same clock. `locate()` maps any match time to a (segment, local time) pair, so playback across segments is seamless (`features/review/segmentDeck.ts`; see [PLAYBACK.md](PLAYBACK.md)).
 
 Point times come from one of three sources, best first:
 1. the live detector (web), marked `autoDetected`

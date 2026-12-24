@@ -1,0 +1,61 @@
+# Reviewing a match
+
+How the review screen plays, scrubs and draws over a recording, and how fast it is.
+
+| File | What it does |
+|---|---|
+| `src/domain/playback.ts` | Moments to jump to, snapping, which frame to load ahead, "latest seek wins" (pure) |
+| `src/domain/overlay.ts` | Bounce calls, ball trail, when court lines may show (pure) |
+| `src/features/review/segmentDeck.ts` | Two players acting as one continuous video. No React; tested with fake players |
+| `src/features/review/useSegmentPlayer.ts` | Connects the deck to expo-video |
+| `src/features/review/Scrubber.tsx`, `Timeline.tsx` | The match strip and the rally close-up |
+| `src/features/review/ReviewOverlay.tsx`, `useVision.ts` | Draws the analysis, frame by frame |
+
+## Why two players
+
+A recording is many one-minute parts. With one player, going to another part means loading a video.
+The deck keeps a second, hidden player paused on the frame most likely to be wanted next
+(`predictNext`): the next point, or the start of the next part when playback is within 4 s of it.
+Going there swaps the two. If the guess is wrong, the current picture stays up until the new one is ready.
+
+Rules that are easy to break:
+
+- **Don't re-render `<VideoView>` on the web.** expo-video 58 writes `src` again on every render, which
+  restarts a video whose source has changed. `StageVideo` is memoised for this reason.
+- **Give up a hidden player's old frame before loading into it**, or a jump can bring it on screen just
+  as its video is replaced.
+- **On the web, `replaceAsync` returns before the video has loaded and starts it playing.** The deck
+  pauses it, and `frameReady.web.ts` asks the `<video>` element when its frame is ready.
+
+## Measurements
+
+`scripts/bench-review.mjs` drives the real web build in Chromium and times from pressing "Next point"
+until the right frame is on screen. Measured December 2026 on an Apple-silicon Mac, 36 jumps, four
+60 s 960×540 parts, 1 s of watching between jumps. "Streaming" adds 120 ms per request and caps the
+connection at 20 Mbit/s, like a coach opening a share link.
+
+| Median (worst) | Before | Now |
+|---|---|---|
+| Streaming, same part | 228 ms (454) | 11 ms (17) |
+| Streaming, another part | 510 ms (578) | 13 ms (15) |
+| On device, same part | 43 ms (116) | 11 ms (17) |
+| On device, another part | 79 ms (188) | 12 ms (13) |
+| Jumps to another part that then restarted from its beginning | 6 of 6 | 0 of 6 |
+
+What these numbers don't cover:
+
+- **Only Chromium on a Mac was measured**, not an iPhone or Safari. The app on iPhone uses AVPlayer, so
+  its times will differ.
+- They are for jumps the deck predicted. A jump somewhere else in another part still has to load it
+  (about half a second when streaming).
+- Playing on from one part into the next still pauses the picture for about 150–185 ms.
+
+To repeat it (clips are never committed):
+
+```bash
+for i in 0 1 2 3; do ffmpeg -f lavfi -i "testsrc2=s=960x540:r=30:d=60" -f lavfi -i "sine=f=$((300+i*100)):d=60" \
+  -vf "hue=h=$((i*80))" -c:v libvpx -deadline realtime -cpu-used 8 -b:v 2M -g 60 -c:a libopus /tmp/clips/part$i.webm; done
+npm run build:web
+node scripts/bench-review.mjs /tmp/clips            # on device
+node scripts/bench-review.mjs /tmp/clips --remote   # streaming
+```
