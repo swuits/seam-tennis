@@ -84,7 +84,7 @@ describe('handleShareVideo', () => {
   const shareDeps = {
     findShared: async (tok: string) =>
       tok === 'a'.repeat(32)
-        ? { segments: [{ index: 0, offset: 0, remotePath: 'x/y/seg-0.mp4' }, { index: 1, offset: 120 }] }
+        ? { segments: [{ index: 0, offset: 0, remotePath: 'x/y/seg-0.mp4' }, { index: 1, offset: 120 }], folder: 'x/y' }
         : null,
     signUrl: async (p: string) => `https://signed.example/${p}`,
   };
@@ -98,6 +98,24 @@ describe('handleShareVideo', () => {
   test('404 for unknown links, signed URLs for backed-up segments only', async () => {
     expect((await handleShareVideo('b'.repeat(32), shareDeps)).status).toBe(404);
     const res = await handleShareVideo('a'.repeat(32), shareDeps);
-    expect(res.body).toEqual({ segments: [{ index: 0, offset: 0, duration: undefined, url: 'https://signed.example/x/y/seg-0.mp4' }] });
+    expect(res.body).toEqual({ segments: [{ index: 0, offset: 0, duration: undefined, url: 'https://signed.example/x/y/seg-0.mp4' }], analysis: 'https://signed.example/x/y/vision.json' });
+  });
+
+  test('a match that was never analysed has no analysis link', async () => {
+    const res = await handleShareVideo('a'.repeat(32), { ...shareDeps, signUrl: async (p) => (p.endsWith('.json') ? null : `https://signed.example/${p}`) });
+    expect(res.body).toMatchObject({ analysis: null, segments: [{ index: 0 }] });
+  });
+
+  test("never signs a file outside the match's own folder, whatever its record says", async () => {
+    const signed: string[] = [];
+    const paths = ['victim/match/seg-0.mp4', 'x/other/seg-0.mp4', 'x/y/../../victim/match/seg-0.mp4', 'x/yy/seg-0.mp4', 'x/y/seg-1.mp4'];
+    await handleShareVideo('a'.repeat(32), {
+      findShared: async () => ({ folder: 'x/y', segments: paths.map((remotePath, index) => ({ index, offset: index, remotePath })) }),
+      signUrl: async (p) => {
+        signed.push(p);
+        return `https://signed.example/${p}`;
+      },
+    });
+    expect(signed.sort()).toEqual(['x/y/seg-1.mp4', 'x/y/vision.json']);
   });
 });

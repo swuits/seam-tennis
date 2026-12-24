@@ -8,7 +8,7 @@ jest.mock('../_lib/deps', () => ({
     decodeAudio: async () => new Float32Array(16000),
   },
   shareDeps: () => ({
-    findShared: async () => ({ segments: [] }),
+    findShared: async () => ({ segments: [], folder: 'u/m' }),
     signUrl: async () => null,
   }),
 }));
@@ -48,6 +48,6 @@ describe('GET /api/share-video', () => {
     expect((await GET(new Request('https://x/api/share-video'))).status).toBe(400);
     const ok = await GET(new Request(`https://x/api/share-video?token=${'a'.repeat(32)}`));
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ segments: [] });
+    expect(await ok.json()).toEqual({ segments: [], analysis: null });
   });
 });

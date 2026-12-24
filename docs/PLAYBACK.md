@@ -11,6 +11,16 @@ How the review screen plays, scrubs and draws over a recording, and how fast it 
 | `src/features/review/Scrubber.tsx`, `Timeline.tsx` | The match strip and the rally close-up |
 | `src/features/review/ReviewOverlay.tsx`, `useVision.ts` | Draws the analysis, frame by frame |
 
+## What a coach sees
+
+A share link (`src/app/share/[token].tsx`, `src/features/share/sharedVideo.ts`) uses the same player.
+The ball trail, bounces and court lines come from the analysis file the server signs along with the
+video; if it is missing or broken, the video plays without them. `/share/<token>?t=83.5` opens at that
+moment. Notes are labelled with the point and score they belong to (`momentLabel`).
+
+Imported matches are sent to the cloud only for analysis and then deleted there, so a coach sees no
+video for them unless the owner backs it up, which needs parts under 50 MB.
+
 ## Why two players
 
 A recording is many one-minute parts. With one player, going to another part means loading a video.

@@ -82,10 +82,10 @@ export const shareDeps = (): ShareDeps => {
   const admin = createClient(supabaseUrl(), env('SUPABASE_SECRET_KEY'), { auth: { persistSession: false } });
   return {
     findShared: async (token) => {
-      const { data, error } = await admin.from('matches').select('data').eq('share_token', token).eq('deleted', false).maybeSingle();
+      const { data, error } = await admin.from('matches').select('id,user_id,data').eq('share_token', token).eq('deleted', false).maybeSingle();
       if (error || !data) return null;
       const video = (data.data as { video?: unknown }).video;
-      return { segments: Array.isArray(video) ? (video as { index: number; offset: number; duration?: number; remotePath?: string }[]) : [] };
+      return { folder: `${data.user_id}/${data.id}`, segments: Array.isArray(video) ? (video as { index: number; offset: number; duration?: number; remotePath?: string }[]) : [] };
     },
     signUrl: async (path, expires) => {
       const { data } = await admin.storage.from('videos').createSignedUrl(path, expires);

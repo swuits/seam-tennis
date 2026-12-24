@@ -38,7 +38,7 @@ Point times come from one of three sources, best first:
   - `get_shared_match(token)` returns the match JSON (minus the token) and its comments.
   - `add_shared_comment(token, t, author, body)` is length-checked and rate-limited to 20 per match per minute.
 - **`/api/detect-points`** verifies the caller's JWT, checks with a strict regex that every path is inside the caller's own folder, and downloads *as the user*, so RLS still applies.
-- **`/api/share-video`** is the only place the secret key is used. It looks up one match by token and returns 1-hour signed URLs.
+- **`/api/share-video`** is the only place the secret key is used. It looks up one match by token and returns 1-hour signed URLs for its video and its analysis (`vision.json`). It only signs files directly inside that match's own folder, because the paths come from a record its owner can edit. The share page fetches new URLs every 45 minutes.
 - All network input is validated with zod at the boundary, and the client never trusts remote JSON shapes.
 - Security headers are set in `vercel.json`: HSTS, nosniff, frame DENY, a strict referrer policy, and a permissions policy that allows camera and microphone only on the same origin.
 

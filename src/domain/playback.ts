@@ -2,7 +2,8 @@
  * Review playback logic: the moments worth jumping to (points, shots, bounces), snapping a
  * scrub to them, and making sure rapid seeks end where the user last asked. Pure, no player.
  */
-import { Point, VideoSegment } from './types';
+import { replay } from './scoring';
+import { Match, Point, VideoSegment } from './types';
 import { Clip, locate } from './video';
 import { VisionResult } from './vision';
 
@@ -136,4 +137,12 @@ export function rallyWindow(points: readonly Point[], t: number): RallyWindow | 
   );
   const started = windows.filter((w) => w.start <= t);
   return started[started.length - 1] ?? windows[0] ?? null;
+}
+
+/** Which point a moment belongs to, for labelling a note: "Point 12 · 30–40". Null between points. */
+export function momentLabel(match: Pick<Match, 'format' | 'firstServer' | 'points'>, t: number): string | null {
+  const i = match.points.findIndex((p) => p.startT !== undefined && p.endT !== undefined && t >= p.startT - WINDOW_BEFORE_SEC && t <= p.endT + WINDOW_AFTER_SEC);
+  if (i < 0) return null;
+  const score = replay(match.format, match.firstServer, match.points).contexts[i]?.scoreBefore;
+  return `Point ${i + 1}${score ? ` · ${score}` : ''}`;
 }

@@ -22,7 +22,8 @@ const jobShape = z.object({
   result_path: z.string().nullable(),
 });
 
-const resultShape = z
+/** Also used for the analysis that comes with a share link. */
+export const resultShape = z
   .object({
     version: z.number(),
     court: z.object({ normToCourt: z.array(z.array(z.number())), courtToNorm: z.array(z.array(z.number())), keypoints: z.array(z.tuple([z.number(), z.number()])) }).passthrough().nullable(),

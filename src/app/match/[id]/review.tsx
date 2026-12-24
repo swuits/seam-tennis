@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Card, Screen } from '@/components/ui/Screen';
+import { momentLabel } from '@/domain/playback';
 import { NotesPanel, SpeedTool } from '@/features/review/ReviewTools';
 import { ReviewPlayer } from '@/features/review/ReviewPlayer';
 import { useAppStore } from '@/store/useAppStore';
@@ -35,6 +36,7 @@ export default function Review() {
           comments={match.comments}
           time={time}
           defaultAuthor={match.myName}
+          label={(x) => momentLabel(match, x)}
           onJump={(x) => api.current?.seek(x)}
           onAdd={(body, author) => useAppStore.getState().addComment(match.id, { t: time, body, author })}
         />

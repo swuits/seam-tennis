@@ -73,11 +73,12 @@ export async function handleDetect(authHeader: string | null, rawBody: unknown, 
 }
 
 export interface ShareDeps {
-  /** Looks up a non-deleted match by share token, returning its owner and video segments. */
-  findShared: (token: string) => Promise<{ segments: { index: number; offset: number; duration?: number; remotePath?: string }[] } | null>;
+  /** Looks up a non-deleted match by share token: its storage folder ({userId}/{matchId}) and video parts. */
+  findShared: (token: string) => Promise<{ folder: string; segments: { index: number; offset: number; duration?: number; remotePath?: string }[] } | null>;
   signUrl: (path: string, expiresInSec: number) => Promise<string | null>;
 }
 
+const SHARE_URL_SEC = 60 * 60;
 export const SHARE_TOKEN = /^[a-f0-9]{16,64}$/i;
 
 export async function handleShareVideo(token: string | null, deps: ShareDeps): Promise<ApiResult> {
@@ -86,9 +87,12 @@ export async function handleShareVideo(token: string | null, deps: ShareDeps): P
   if (!found) return fail(404, 'Link not found.');
   const segments = [];
   for (const s of found.segments) {
-    if (!s.remotePath) continue;
-    const url = await deps.signUrl(s.remotePath, 60 * 60);
+    // The path comes from a record its owner can edit, and signing bypasses RLS: only ever sign
+    // files directly inside this match's own folder.
+    if (!s.remotePath || s.remotePath !== `${found.folder}/${s.remotePath.split('/').pop()}`) continue;
+    const url = await deps.signUrl(s.remotePath, SHARE_URL_SEC);
     if (url) segments.push({ index: s.index, offset: s.offset, duration: s.duration, url });
   }
-  return ok({ segments });
+  // Seam Vision's result, for the overlays. Null when the match was never analysed.
+  return ok({ segments, analysis: await deps.signUrl(`${found.folder}/vision.json`, SHARE_URL_SEC) });
 }

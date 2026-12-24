@@ -1,5 +1,5 @@
-import { buildMoments, latestSeek, neighbour, nextSegment, predictNext, rallyWindow, snapTime, timelineFraction } from '../playback';
-import { Point, VideoSegment } from '../types';
+import { buildMoments, latestSeek, momentLabel, neighbour, nextSegment, predictNext, rallyWindow, snapTime, timelineFraction } from '../playback';
+import { DEFAULT_FORMAT, Point, VideoSegment } from '../types';
 
 const point = (id: string, startT?: number, endT?: number): Point => ({ id, winner: 'me', startT, endT });
 const seg = (index: number, offset: number, duration?: number): VideoSegment => ({ index, offset, duration, uri: `file:///${index}.mp4` });
@@ -145,5 +145,20 @@ describe('rallyWindow', () => {
   test('before the first point, frames the first; without timed points there is none', () => {
     expect(rallyWindow(points, 0)?.pointIndex).toBe(0);
     expect(rallyWindow([point('x')], 0)).toBeNull();
+  });
+});
+
+describe('momentLabel', () => {
+  const match = { format: DEFAULT_FORMAT, firstServer: 'me' as const, points: [point('a', 10, 20), point('b', 30, 40)] };
+
+  test('names the point and the score it was played at', () => {
+    expect(momentLabel(match, 35)).toMatch(/^Point 2 · 15.0$/);
+  });
+  test('covers the moment just before the serve and just after the point', () => {
+    expect(momentLabel(match, 29.5)).toMatch(/^Point 2/);
+    expect(momentLabel(match, 21)).toMatch(/^Point 1/);
+  });
+  test('says nothing between points', () => {
+    expect(momentLabel(match, 25)).toBeNull();
   });
 });
