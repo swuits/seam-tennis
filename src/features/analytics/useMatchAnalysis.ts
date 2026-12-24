@@ -41,7 +41,7 @@ export interface GameAnalysis {
 const TAKEAWAY_MATCHES = 10;
 const MIN_POINTS = 24;
 
-export function analyseGame(matches: readonly Match[], vision: Record<string, VisionEntry>, goals: Goals): GameAnalysis {
+export function analyseGame(matches: readonly Match[], vision: Record<string, VisionEntry>, goals: Goals, opponent = 'your opponents'): GameAnalysis {
   const usable = matches
     .filter((m) => m.status !== 'live' && m.kind === 'singles' && m.points.length >= MIN_POINTS)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -51,13 +51,13 @@ export function analyseGame(matches: readonly Match[], vision: Record<string, Vi
   return {
     used: usable.length,
     career: sumEvidence(usable),
-    insights: recent ? findInsights(recent, { firstServeGoal: goals.firstServePct, opponent: 'your opponents' }) : [],
+    insights: recent ? findInsights(recent, { firstServeGoal: goals.firstServePct, opponent }) : [],
     trends: findTrends(usable),
   };
 }
 
-export function useGameAnalysis(matches: readonly Match[]): GameAnalysis {
+export function useGameAnalysis(matches: readonly Match[], opponent?: string): GameAnalysis {
   const vision = useAppStore((s) => s.vision);
   const goals = useAppStore((s) => s.goals);
-  return useMemo(() => analyseGame(matches, vision, goals), [matches, vision, goals]);
+  return useMemo(() => analyseGame(matches, vision, goals, opponent), [matches, vision, goals, opponent]);
 }

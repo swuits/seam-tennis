@@ -1,5 +1,5 @@
 /** Match analysis, trends and explanations, for a seeded player with a known weakness. */
-import AxeBuilder from '@axe-core/playwright';
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 import { applyPoint, currentServer, initialState } from '../src/domain/scoring';
 import { DEFAULT_FORMAT, Match, Point, Side } from '../src/domain/types';
@@ -102,13 +102,20 @@ test('a clear weakness becomes a takeaway, then a practice session', async ({ pa
   await expect(page.getByRole('checkbox', { name: /^Serve out wide/ })).toHaveAttribute('aria-checked', 'false');
 });
 
+test('opponent page shows what stands out against that player', async ({ page }) => {
+  await seed(page);
+  await page.goto('/opponent/o1');
+  await expect(page.getByText('Takeaways against Alex')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Double faults are giving points away' })).toBeVisible();
+});
+
 test('with no matches, it says so instead of inventing advice', async ({ page }) => {
   await page.goto('/trends');
   await expect(page.getByText('Finish a match and Seam will start looking', { exact: false })).toBeVisible();
   await expect(page.getByText('Not recorded yet.').first()).toBeVisible();
 });
 
-for (const path of ['/analysis/m0', '/trends', '/match/m0', '/practice']) {
+for (const path of ['/analysis/m0', '/trends', '/match/m0', '/practice', '/opponent/o1']) {
   test(`no serious accessibility violations on ${path} with data`, async ({ page }) => {
     await seed(page);
     await page.goto(path);

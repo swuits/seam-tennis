@@ -117,3 +117,33 @@ phone                              Supabase                         Mac worker
   (every new recording) still use the normal one-file backup.
 - 60 fps video is analysed at every second frame (`engine.frame_stride`), matching the ~30 fps
   the ball and bounce models were trained on and halving the work.
+
+## Analytics and coaching
+
+Everything is worked out from the point list and the Seam Vision result when a screen opens.
+Nothing is stored, so correcting a point corrects every number.
+
+```
+match.points ──► stats.ts, clutch.ts ─────────────┐
+     │                                            ▼
+     └─► analytics/evidence.ts ──► insights.ts ──► takeaways + drills
+             ▲            └──────► trends.ts ────► recent v earlier matches
+vision ──► analytics/shots.ts (whose shot was it?)
+```
+
+| Module | Kind | What it does |
+|---|---|---|
+| `src/domain/analytics/confidence.ts` | pure | Wilson interval, two-rate comparison, median |
+| `src/domain/analytics/shots.ts` | pure | Gives each bounce to a player, drops impossible ones, speed/depth/direction |
+| `src/domain/analytics/evidence.ts` | pure | Raw counts for one match; counts add up across matches |
+| `src/domain/analytics/insights.ts` | pure | One small rule per takeaway, each with counts, certainty and drills |
+| `src/domain/analytics/trends.ts` | pure | Recent v earlier matches, allowing for normal match-to-match variation |
+| `src/domain/analytics/glossary.ts` | pure | The explanation behind every metric |
+| `src/features/analytics/useMatchAnalysis.ts` | hook | Connects the store to the modules above |
+| `src/components/analytics/*`, `src/app/analysis/[id].tsx`, `src/app/trends.tsx` | UI | Takeaway cards, bars, shot panel, tap-to-explain rows |
+
+**Adding a metric:** add it to `glossary.ts` first (the type makes the explanation compulsory),
+then count it in `evidence.ts`. **Adding a takeaway:** add a rule to `insights.ts`, then run
+`scripts/analytics/check-insights.ts` to see whether it holds in matches it hasn't seen.
+
+What has and hasn't been measured: [ANALYTICS-ACCURACY.md](ANALYTICS-ACCURACY.md).
