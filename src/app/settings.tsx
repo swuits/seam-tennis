@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { Field, Segmented, ToggleRow } from '@/components/ui/Controls';
 import { Card, Screen, Section } from '@/components/ui/Screen';
@@ -44,6 +45,10 @@ export default function Settings() {
         <ToggleRow label="Score matches from video automatically" hint="When a match with video ends, upload it and let Seam Vision fill in the score (needs an account and the worker on your Mac)" value={s.autoAnalyse} onChange={(v) => set({ autoAnalyse: v })} />
         <ToggleRow label="Tag serve and shot details" hint="Adds 1st/2nd serve and how the point ended" value={s.detailedTagging} onChange={(v) => set({ detailedTagging: v })} />
         <ToggleRow label="Log court conditions" hint="Checks your location once when a match starts to record temperature and wind (Open-Meteo)" value={s.logWeather} onChange={(v) => set({ logWeather: v })} />
+      </Section>
+
+      <Section title="Help">
+        <Button label="Replay the welcome" variant="secondary" hint="Phone placement and a practice point" onPress={() => router.push('/welcome')} />
       </Section>
 
       <Section title="Privacy">

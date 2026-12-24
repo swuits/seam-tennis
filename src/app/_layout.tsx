@@ -1,11 +1,13 @@
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Launch } from "@/components/brand/Launch";
 import { AuthProvider } from "@/lib/auth";
 import { AutoSync } from "@/features/sync/AutoSync";
+import { useAppStore } from "@/store/useAppStore";
 import { ThemeProvider, useTheme } from "@/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -34,6 +36,15 @@ function Navigator() {
         <Stack.Screen
           name="(tabs)"
           options={{ headerShown: false, title: "Seam" }}
+        />
+        <Stack.Screen
+          name="welcome"
+          options={{
+            title: "Welcome",
+            headerShown: false,
+            gestureEnabled: false,
+            animation: "fade",
+          }}
         />
         <Stack.Screen
           name="match/new"
@@ -73,18 +84,35 @@ function Navigator() {
   );
 }
 
-export default function RootLayout() {
-  // The app uses the built-in system font, so there's nothing to load before the first frame.
+const LOAD_LIMIT_MS = 3000;
+
+/** True once saved data is read, so the first screen is the right one (theme, welcome or Home). */
+function useStoreReady(): boolean {
+  const [ready, setReady] = useState(() => useAppStore.persist.hasHydrated());
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => undefined);
-  }, []);
+    if (ready) return;
+    const done = () => setReady(true);
+    const stop = useAppStore.persist.onFinishHydration(done);
+    if (useAppStore.persist.hasHydrated()) done();
+    // If storage can't be read, open anyway rather than sit on the splash forever.
+    const limit = setTimeout(done, LOAD_LIMIT_MS);
+    return () => {
+      stop();
+      clearTimeout(limit);
+    };
+  }, [ready]);
+  return ready;
+}
+
+export default function RootLayout() {
+  const ready = useStoreReady();
 
   return (
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
           <AutoSync />
-          <Navigator />
+          <Launch ready={ready}>{ready ? <Navigator /> : null}</Launch>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

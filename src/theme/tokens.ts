@@ -39,6 +39,8 @@ export interface Palette {
   ink: string;
   onInk: string;
   inkAccent: string;
+  /** A number tile on the scoreboard: `ink` lifted 8% towards white, solid so tiles can flip. */
+  boardTile: string;
   /** Optic-yellow ball accent, always a fill under ink text. */
   ball: string;
   onBall: string;
@@ -78,6 +80,7 @@ export const light: Palette = {
   ink: BOARD,
   onInk: "#FFFFFF",
   inkAccent: BALL,
+  boardTile: "#254B3D",
   ball: BALL,
   onBall: INK,
   me: BALL,
@@ -109,6 +112,7 @@ export const dark: Palette = {
   ink: "#0F2B21",
   onInk: "#F5F5F2",
   inkAccent: BALL,
+  boardTile: "#223C32",
   ball: BALL,
   onBall: INK,
   me: BALL,
@@ -140,6 +144,7 @@ export const highContrast: Palette = {
   ink: "#000000",
   onInk: "#FFFFFF",
   inkAccent: "#FFE600",
+  boardTile: "#000000",
   ball: "#FFE600",
   onBall: "#000000",
   me: "#FFE600",

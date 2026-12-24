@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { currentServer, gameDisplay, ScoreState } from '@/domain/scoring';
 import { MatchFormat, Side } from '@/domain/types';
-import { Flash, RollingText } from '@/components/ui/Motion';
+import { FlipTile, Flash, RollingText } from '@/components/ui/Motion';
 import { useTheme } from '@/theme';
 
 interface Props {
@@ -15,7 +15,7 @@ interface Props {
 
 /**
  * Manual scoreboard, after the hand-turned green boards at grass-court tournaments: every
- * number sits on its own tile with a hinge line across the middle, and rolls over like a
+ * number sits on its own tile with a hinge line across the middle, and flips over it like a
  * card being turned when it changes. The game score gets the ball-yellow tile. The board
  * flashes when a game is won. Screen readers get one sentence, not a grid.
  */
@@ -40,6 +40,10 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
   const tileBg = overlay || t.isHighContrast ? 'transparent' : 'rgba(255,255,255,0.08)';
   const hinge = <View pointerEvents="none" style={[styles.hinge, { backgroundColor: t.isHighContrast ? 'transparent' : 'rgba(0,0,0,0.28)' }]} />;
 
+  // Tiles flip on the solid board. Over video there is no solid tile to flip, so numbers roll.
+  const flips = !overlay && !t.isHighContrast && !t.reduceMotion;
+  const digits = { ...t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] } as const;
+
   const row = (side: Side) => (
     <View style={styles.row} key={side}>
       <View style={[styles.serveDot, { backgroundColor: server === side && !state.winner ? t.color.ball : 'transparent' }]} />
@@ -51,15 +55,23 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
         const value = s.isMatchTiebreak ? s.tiebreak?.[side] ?? 0 : s[side];
         const won = s.winner === side;
         return (
-          <View key={i} style={[styles.cell, { opacity: s.winner && !won ? 0.45 : 1, backgroundColor: tileBg, minWidth: compact ? 24 : 34, borderRadius: compact ? 5 : 7 }]}>
-            <RollingText value={String(value)} height={lineH} style={{ color: fg, ...t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
+          <View key={i} style={[styles.cell, { opacity: s.winner && !won ? 0.45 : 1, backgroundColor: flips ? undefined : tileBg, minWidth: compact ? 24 : 34, borderRadius: compact ? 5 : 7 }]}>
+            {flips ? (
+              <FlipTile value={String(value)} height={lineH} background={t.color.boardTile} minWidth={compact ? 24 : 34} radius={compact ? 5 : 7} textStyle={{ ...digits, color: fg }} />
+            ) : (
+              <RollingText value={String(value)} height={lineH} style={{ ...digits, color: fg }} />
+            )}
             {hinge}
           </View>
         );
       })}
       {!state.winner ? (
-        <View style={[styles.game, { backgroundColor: t.color.ball, minWidth: compact ? 40 : 60, borderRadius: compact ? 6 : 9 }]}>
-          <RollingText value={game[side]} height={lineH} style={{ color: t.color.onBall, ...t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
+        <View style={[styles.game, { backgroundColor: flips ? undefined : t.color.ball, minWidth: compact ? 40 : 60, borderRadius: compact ? 6 : 9 }]}>
+          {flips ? (
+            <FlipTile value={game[side]} height={lineH} background={t.color.ball} minWidth={compact ? 40 : 60} padding={8} radius={compact ? 6 : 9} textStyle={{ ...digits, color: t.color.onBall }} />
+          ) : (
+            <RollingText value={game[side]} height={lineH} style={{ ...digits, color: t.color.onBall, paddingHorizontal: 8 }} />
+          )}
           {hinge}
         </View>
       ) : null}
@@ -99,8 +111,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   serveDot: { width: 9, height: 9, borderRadius: 5 },
   name: { flex: 1 },
-  cell: { alignItems: 'center', overflow: 'hidden', paddingHorizontal: 2 },
-  game: { alignItems: 'center', paddingHorizontal: 8, overflow: 'hidden' },
+  cell: { alignItems: 'center' },
+  game: { alignItems: 'center' },
   hinge: { position: 'absolute', left: 0, right: 0, top: '50%', height: StyleSheet.hairlineWidth * 2 },
   divider: { height: 1, marginVertical: 3 },
   call: { fontSize: 12, letterSpacing: 1.4, marginTop: 8, textAlign: 'right' },

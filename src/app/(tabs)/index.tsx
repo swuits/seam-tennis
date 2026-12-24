@@ -1,8 +1,8 @@
 import { useShallow } from "zustand/react/shallow";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SeamMark } from "@/components/brand/SeamMark";
+import { LaunchMark } from "@/components/brand/Launch";
 import { MatchRow } from "@/components/match/MatchRow";
 import { Sparkline } from "@/components/tennis/Sparkline";
 import { Button } from "@/components/ui/Button";
@@ -10,8 +10,9 @@ import { PulseDot, Rise } from "@/components/ui/Motion";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Ring } from "@/components/ui/Ring";
 import { Card, Screen, Section } from "@/components/ui/Screen";
-import { Em, Eyebrow, Numeral } from "@/components/ui/Type";
+import { Em, Eyebrow, Numeral, Odometer } from "@/components/ui/Type";
 import { chairNote, greeting } from "@/domain/lore";
+import { needsWelcome } from "@/domain/onboarding";
 import { playStreak, weeklyProgress, winLossRecord } from "@/domain/practice";
 import { computeRating } from "@/domain/rating";
 import { replay, scoreLine } from "@/domain/scoring";
@@ -70,7 +71,13 @@ function GoalRing({
   );
 }
 
-export default function Home() {
+/** Someone new gets the welcome first. Links into other screens still open directly. */
+export default function HomeTab() {
+  const fresh = useAppStore(needsWelcome);
+  return fresh ? <Redirect href="/welcome" /> : <Home />;
+}
+
+function Home() {
   const t = useTheme();
   const matches = useAppStore(useShallow(selectMatches));
   const sessions = useAppStore(useShallow(selectSessions));
@@ -108,7 +115,7 @@ export default function Home() {
           Every point, <Em>kept.</Em>
         </>
       }
-      right={<SeamMark size={48} decorative />}
+      right={<LaunchMark size={48} />}
     >
       {live ? (
         <Rise index={0}>
@@ -193,8 +200,8 @@ export default function Home() {
                 )}
               </Text>
             </View>
-            <Numeral
-              value={String(progress.minutes)}
+            <Odometer
+              value={progress.minutes}
               unit=" min"
               size={30}
               accessibilityLabel={`${progress.minutes} minutes on court`}
@@ -233,8 +240,8 @@ export default function Home() {
         >
           <Card style={styles.tile}>
             <Eyebrow>Seam rating</Eyebrow>
-            <Numeral
-              value={rating.rating.toLocaleString()}
+            <Odometer
+              value={rating.rating}
               size={38}
               style={{ marginTop: 6 }}
             />

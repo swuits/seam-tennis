@@ -69,7 +69,7 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
           ]}
         >
           <View style={[styles.dot, { backgroundColor: mine ? t.color.me : t.color.opp }]} />
-          <Text style={{ color: fg, ...t.fonts.display, fontSize: 21 * Math.min(t.touchScale, 1.25), letterSpacing: -0.3 }} numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={{ color: fg, ...t.fonts.display, fontSize: 21 * Math.min(t.touchScale, 1.25), letterSpacing: -0.3, textAlign: 'center' }} numberOfLines={2} adjustsFontSizeToFit>
             {label}
           </Text>
           {serving ? (

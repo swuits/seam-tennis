@@ -60,12 +60,17 @@ const head = [
   '<meta name="twitter:card" content="summary_large_image">',
 ].join('\n    ');
 
+// The logo is on screen from the first paint, exactly where the opening's ball starts.
+const boot = `<div id="boot" aria-hidden="true" style="position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;background:#fff;pointer-events:none"><svg width="150" height="150" viewBox="0 0 100 100"><clipPath id="boot-ball"><circle cx="50" cy="50" r="46"/></clipPath><circle cx="50" cy="50" r="46" fill="#E1F53E"/><path clip-path="url(#boot-ball)" d="M20 -2 C 64 24, 36 76, 80 102" stroke="#0F1115" stroke-width="7.5" fill="none"/><circle cx="74" cy="31" r="9" fill="#D12A1B"/></svg></div>`;
+
 let html = readFileSync(`${DIST}/index.html`, 'utf8');
 html = html
   .replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
   .replace(/<meta name="theme-color"[^>]*>/, '<meta name="theme-color" content="#FFFFFF">')
   .replace(/<title>[^<]*<\/title>/, `<title>${TITLE}</title>`)
-  .replace('</head>', `    ${head}\n  </head>`);
+  .replace('</head>', `    ${head}\n  </head>`)
+  .replace(/<body([^>]*)>/, `<body$1>\n    ${boot}`);
+if (!html.includes('id="boot"')) throw new Error('postbuild: failed to inject the boot logo');
 if (!html.includes('apple-mobile-web-app-capable')) throw new Error('postbuild: failed to inject iOS meta tags');
 writeFileSync(`${DIST}/index.html`, html);
 console.log('postbuild-web: iOS home-screen app files written');

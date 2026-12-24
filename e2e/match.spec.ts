@@ -90,7 +90,7 @@ for (const path of ['/', '/matches', '/match/new', '/match/new?quick=1', '/match
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     // Let staggered entrance animations finish: axe measures contrast of half-faded text otherwise.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2200);
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);

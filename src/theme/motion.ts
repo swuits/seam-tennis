@@ -12,6 +12,8 @@
 import {
   FadeIn,
   FadeInDown,
+  FadeInLeft,
+  FadeInRight,
   FadeOut,
   LinearTransition,
   ReduceMotion,
@@ -31,11 +33,11 @@ export const springs = {
 } satisfies Record<string, WithSpringConfig>;
 
 /** Staggered entrance for stacked content (cards, rows). */
-export const enterUp = (index = 0) =>
+export const enterUp = (index = 0, wait = 0) =>
   FadeInDown.springify(420)
     .dampingRatio(1)
     .withInitialValues({ transform: [{ translateY: 14 }] })
-    .delay(Math.min(index, 8) * 55)
+    .delay(wait + Math.min(index, 8) * 55)
     .reduceMotion(ReduceMotion.System);
 
 export const fadeIn = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
@@ -72,6 +74,16 @@ export const listItemOut = FadeOut.duration(150).reduceMotion(
 export const listLayout = LinearTransition.springify(380)
   .dampingRatio(1)
   .reduceMotion(ReduceMotion.System);
+
+/** Steps of a flow: the next page comes in from the side you're heading to, the old one gives way. */
+export const pageIn = (forward: boolean) =>
+  (forward ? FadeInRight : FadeInLeft)
+    .springify(420)
+    .dampingRatio(1)
+    .withInitialValues({ transform: [{ translateX: forward ? 44 : -44 }] })
+    .delay(60)
+    .reduceMotion(ReduceMotion.System);
+export const pageOut = FadeOut.duration(110).reduceMotion(ReduceMotion.System);
 
 /** Switching tabs: a quick cross-fade, like the system apps. */
 export const TAB_FADE_MS = 180;
