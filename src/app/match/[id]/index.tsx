@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Share, Text, View } from 'react-native';
+import { AnalysisCard } from '@/components/analytics/AnalysisCard';
 import { MomentumChart } from '@/components/match/MomentumChart';
 import { PointList } from '@/components/match/PointList';
 import { Scoreboard } from '@/components/match/Scoreboard';
@@ -140,6 +141,12 @@ export default function MatchSummary() {
       {match.conditions ? (
         <Section eyebrow="Conditions" title="On court">
           <ConditionsCard c={match.conditions} />
+        </Section>
+      ) : null}
+
+      {match.points.length ? (
+        <Section title="Analysis">
+          <AnalysisCard match={match} />
         </Section>
       ) : null}
 

@@ -1,8 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { ExplainRow } from '@/components/analytics/Explain';
+import { MetricId } from '@/domain/analytics/glossary';
 import { formatPct, MatchStats, pct, Ratio } from '@/domain/stats';
 import { useTheme } from '@/theme';
 
 interface Row {
+  metric: MetricId;
   label: string;
   me: string;
   opp: string;
@@ -10,10 +13,11 @@ interface Row {
   share: number | null;
 }
 
-const ratioRow = (label: string, me: Ratio, opp: Ratio): Row => {
+const ratioRow = (metric: MetricId, label: string, me: Ratio, opp: Ratio): Row => {
   const a = pct(me);
   const b = pct(opp);
   return {
+    metric,
     label,
     me: `${formatPct(me)}${me.total ? ` (${me.made}/${me.total})` : ''}`,
     opp: `${formatPct(opp)}${opp.total ? ` (${opp.made}/${opp.total})` : ''}`,
@@ -21,7 +25,8 @@ const ratioRow = (label: string, me: Ratio, opp: Ratio): Row => {
   };
 };
 
-const countRow = (label: string, me: number, opp: number): Row => ({
+const countRow = (metric: MetricId, label: string, me: number, opp: number): Row => ({
+  metric,
   label,
   me: String(me),
   opp: String(opp),
@@ -32,18 +37,18 @@ export function StatsTable({ stats, names }: { stats: MatchStats; names: { me: s
   const t = useTheme();
   const { me, opp } = stats;
   const rows: Row[] = [
-    countRow('Points won', me.pointsWon, opp.pointsWon),
-    countRow('Aces', me.aces, opp.aces),
-    countRow('Double faults', me.doubleFaults, opp.doubleFaults),
-    ratioRow('1st serve in', me.firstServeIn, opp.firstServeIn),
-    ratioRow('1st serve pts won', me.firstServePointsWon, opp.firstServePointsWon),
-    ratioRow('2nd serve pts won', me.secondServePointsWon, opp.secondServePointsWon),
-    ratioRow('Return pts won', me.returnPointsWon, opp.returnPointsWon),
-    ratioRow('Break points won', me.breakPointsWon, opp.breakPointsWon),
-    countRow('Winners', me.winners, opp.winners),
-    countRow('Unforced errors', me.unforcedErrors, opp.unforcedErrors),
-    countRow('Forced errors', me.forcedErrors, opp.forcedErrors),
-    countRow('Longest point streak', me.longestStreak, opp.longestStreak),
+    countRow('pointsWon', 'Points won', me.pointsWon, opp.pointsWon),
+    countRow('aces', 'Aces', me.aces, opp.aces),
+    countRow('doubleFaults', 'Double faults', me.doubleFaults, opp.doubleFaults),
+    ratioRow('firstServeIn', '1st serve in', me.firstServeIn, opp.firstServeIn),
+    ratioRow('firstServeWon', '1st serve pts won', me.firstServePointsWon, opp.firstServePointsWon),
+    ratioRow('secondServeWon', '2nd serve pts won', me.secondServePointsWon, opp.secondServePointsWon),
+    ratioRow('returnPointsWon', 'Return pts won', me.returnPointsWon, opp.returnPointsWon),
+    ratioRow('breakPoints', 'Break points won', me.breakPointsWon, opp.breakPointsWon),
+    countRow('winners', 'Winners', me.winners, opp.winners),
+    countRow('unforcedErrors', 'Unforced errors', me.unforcedErrors, opp.unforcedErrors),
+    countRow('forcedErrors', 'Forced errors', me.forcedErrors, opp.forcedErrors),
+    countRow('streak', 'Longest point streak', me.longestStreak, opp.longestStreak),
   ];
 
   return (
@@ -53,10 +58,10 @@ export function StatsTable({ stats, names }: { stats: MatchStats; names: { me: s
         <Text style={[t.type.label, { color: t.color.text, flex: 1, textAlign: 'right' }]}>{names.opp}<Text style={{ color: t.color.opp }}> ●</Text></Text>
       </View>
       {rows.map((r) => (
-        <View
+        <ExplainRow
           key={r.label}
-          accessible
-          accessibilityLabel={`${r.label}: ${names.me} ${r.me}, ${names.opp} ${r.opp}`}
+          metric={r.metric}
+          label={`${r.label}: ${names.me} ${r.me}, ${names.opp} ${r.opp}`}
           style={[styles.row, { borderBottomColor: t.color.border }]}
         >
           <View style={styles.values}>
@@ -69,8 +74,9 @@ export function StatsTable({ stats, names }: { stats: MatchStats; names: { me: s
               <View style={{ width: `${Math.round(r.share * 100)}%`, backgroundColor: t.color.me, height: '100%' }} />
             </View>
           ) : null}
-        </View>
+        </ExplainRow>
       ))}
+      <Text style={[t.type.small, { marginTop: 8 }]}>Tap any number to see what it means.</Text>
     </View>
   );
 }

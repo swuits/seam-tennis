@@ -2,6 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { ExplainLink } from "@/components/analytics/Explain";
 import { Sparkline } from "@/components/tennis/Sparkline";
 import { Stamp } from "@/components/tennis/Stamp";
 import { Em, Eyebrow, Numeral } from "@/components/ui/Type";
@@ -113,6 +114,7 @@ export default function Profile() {
             ? ` Peak ${rating.peak.toLocaleString()}.`
             : " Finish a match to get rated."}
         </Text>
+        <ExplainLink metric="rating" />
         <View style={[styles.kpis, { borderTopColor: t.color.hairline }]}>
           {[
             { label: "Matches", value: String(matches.length) },
@@ -131,6 +133,21 @@ export default function Profile() {
           ))}
         </View>
       </Card>
+
+      <Section title="Your game">
+        <Card>
+          <Text style={t.type.body}>
+            What stands out across your matches, what to practise, and whether
+            your numbers are really moving.
+          </Text>
+          <Button
+            label="See takeaways & trends"
+            variant="secondary"
+            onPress={() => router.push("/trends")}
+            style={{ marginTop: 14 }}
+          />
+        </Card>
+      </Section>
 
       <Section
         eyebrow="Passport"

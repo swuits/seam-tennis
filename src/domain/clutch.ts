@@ -12,7 +12,7 @@
  * - Verdict: whether that gap is bigger than luck. A match has 10–40 pressure points, where ±10
  *   is ordinary luck, so most single matches honestly say "unclear".
  */
-import { sumRatios, Z95 } from './analytics/confidence';
+import { Z95 } from './analytics/confidence';
 import { replay } from './scoring';
 import { Ratio } from './stats';
 import { Match, otherSide, Side } from './types';
@@ -110,17 +110,6 @@ export function computeClutch(match: Pick<Match, 'format' | 'firstServer' | 'poi
   });
   const { clutchIndex, verdict } = clutchFrom(split);
   return { ...s, split, clutchIndex, verdict };
-}
-
-/** The same question over many matches, where there are enough big points to answer it. */
-export function careerClutch(all: readonly ClutchStats[]): { pressurePoints: Ratio; clutchIndex: number | null; verdict: ClutchVerdict } {
-  const total = (pick: (c: ClutchStats) => Ratio): Ratio => sumRatios(all.map(pick));
-  const split: PressureSplit = {
-    serve: { pressure: total((c) => c.split.serve.pressure), other: total((c) => c.split.serve.other) },
-    receive: { pressure: total((c) => c.split.receive.pressure), other: total((c) => c.split.receive.other) },
-  };
-  const { clutchIndex, verdict } = clutchFrom(split);
-  return { pressurePoints: total((c) => c.pressurePoints), clutchIndex, verdict };
 }
 
 export function describeClutch(index: number | null, verdict: ClutchVerdict): string {

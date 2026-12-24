@@ -1,4 +1,4 @@
-import { depthZone, matchShots, PlayerShot } from '../analytics/shots';
+import { depthZone, matchShots, PlayerShot, summariseShots } from '../analytics/shots';
 import { currentServer, initialState, applyPoint } from '../scoring';
 import { DEFAULT_FORMAT, Point, Side, otherSide } from '../types';
 import { HALF_LENGTH, serveCall, VisionBounce } from '../vision';
@@ -167,4 +167,15 @@ test('depth zones', () => {
   expect(depthZone(5)).toBe('short');
   expect(depthZone(8)).toBe('middle');
   expect(depthZone(HALF_LENGTH - 0.5)).toBe('deep');
+});
+
+describe('summariseShots', () => {
+  const serve = (kmh: number | null, by: Side = 'me'): PlayerShot => ({ pointIndex: 0, t: 0, by, kind: 'serve', depthM: 5, acrossM: 1, call: { call: 'in', marginM: 1 }, kmh });
+  test('a lone spike is not your fastest serve', () => {
+    const s = summariseShots([serve(210), serve(152), serve(150), serve(140), serve(null), serve(190, 'opp')], 'me');
+    expect(s).toEqual({ serves: 5, serveKmh: 151, topServeKmh: 152, rallyBalls: 0, rallyKmh: null });
+  });
+  test('too few speeds: nothing is claimed', () => {
+    expect(summariseShots([serve(150), serve(149)], 'me')).toMatchObject({ serves: 2, serveKmh: null, topServeKmh: null });
+  });
 });

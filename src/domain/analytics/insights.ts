@@ -146,7 +146,7 @@ const unforced: Rule = ({ me, opp }, { opponent }) => {
     metric: 'unforcedErrors',
     ...((z as number) > 0
       ? { kind: 'focus' as const, title: 'You are beating yourself', advice: 'Give the ball more height and aim a metre inside the lines until you are clearly on top of the point.', drills: ['Cross-court forehands', 'Cross-court backhands'] }
-      : { kind: 'strength' as const, title: 'You make them earn it', advice: 'Your steadiness is winning points. You can afford to attack a few more short balls.', drills: ['Approach + volley'] }),
+      : { kind: 'strength' as const, title: 'You make them earn it', advice: 'Few free points is a good base. You can afford to attack a few more short balls.', drills: ['Approach + volley'] }),
   }));
 };
 

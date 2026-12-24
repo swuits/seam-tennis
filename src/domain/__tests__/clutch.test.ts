@@ -1,4 +1,4 @@
-import { careerClutch, clutchFrom, computeClutch, describeClutch } from '@/domain/clutch';
+import { clutchFrom, computeClutch, describeClutch } from '@/domain/clutch';
 import { DEFAULT_FORMAT, Point, Side } from '@/domain/types';
 
 const pts = (seq: string): Point[] => [...seq].map((c, i) => ({ id: `p${i}`, winner: (c === 'm' ? 'me' : 'opp') as Side }));
@@ -39,9 +39,8 @@ test('descriptions', () => {
 });
 
 test('many matches together can show what one cannot', () => {
-  const split = (pressure: number) => ({ serve: { pressure: { made: pressure, total: 20 }, other: { made: 60, total: 100 } }, receive: { pressure: { made: 0, total: 0 }, other: { made: 0, total: 0 } } });
-  const one = { ...computeClutch({ ...base, points: [] }), split: split(15), pressurePoints: { made: 15, total: 20 } };
-  expect(clutchFrom(one.split).verdict).toBe('unclear');
-  expect(careerClutch(Array(6).fill(one))).toEqual({ pressurePoints: { made: 90, total: 120 }, clutchIndex: 15, verdict: 'rises' });
+  const split = (won: number, n = 1) => ({ serve: { pressure: { made: won * n, total: 20 * n }, other: { made: 60 * n, total: 100 * n } }, receive: { pressure: { made: 0, total: 0 }, other: { made: 0, total: 0 } } });
+  expect(clutchFrom(split(15))).toMatchObject({ clutchIndex: 15, verdict: 'unclear' });
+  expect(clutchFrom(split(15, 6))).toMatchObject({ clutchIndex: 15, verdict: 'rises' });
   expect(clutchFrom(split(2)).verdict).toBe('fades');
 });

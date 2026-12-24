@@ -18,6 +18,7 @@
 import { cleanShots, End, halfOf, otherEnd } from '../autoscore';
 import { currentServer, initialState, replay, ScoreState } from '../scoring';
 import { Match, Side, otherSide } from '../types';
+import { median } from './confidence';
 import { HALF_DOUBLES, HALF_LENGTH, HALF_SINGLES, LineCall, rallyCall, serveCall, SERVICE_FROM_NET, VisionBounce, VisionResult } from '../vision';
 
 export type ServeDirection = 'wide' | 'body' | 'T';
@@ -248,5 +249,39 @@ export function matchShots(match: MatchInput, vision: VisionInput): MatchShots {
       endVotes: { agree: ends.agree, disagree: ends.disagree },
       endsKnown: ends.known,
     },
+  };
+}
+
+export interface ShotSummary {
+  serves: number;
+  /** Median and fastest serve, km/h; null with too few to say. */
+  serveKmh: number | null;
+  topServeKmh: number | null;
+  rallyBalls: number;
+  rallyKmh: number | null;
+}
+
+/** Speeds needed before a typical speed is shown. */
+const MIN_SPEEDS = 3;
+/** The fastest serve needs another within this share of it; a lone spike is usually a misread. */
+const BACKED_UP = 0.85;
+
+export function summariseShots(shots: readonly PlayerShot[], by: Side): ShotSummary {
+  const mine = shots.filter((s) => s.by === by);
+  const of = (kind: PlayerShot['kind']): PlayerShot[] => mine.filter((s) => s.kind === kind);
+  const speeds = (kind: PlayerShot['kind']): number[] =>
+    of(kind)
+      .map((s) => s.kmh)
+      .filter((k): k is number => k !== null)
+      .sort((a, b) => b - a);
+  const typical = (xs: readonly number[]): number | null => (xs.length >= MIN_SPEEDS ? median(xs) : null);
+  const serve = speeds('serve');
+  const top = serve.length >= MIN_SPEEDS ? serve.find((k, i) => i + 1 < serve.length && serve[i + 1] >= k * BACKED_UP) : undefined;
+  return {
+    serves: of('serve').length,
+    serveKmh: typical(serve),
+    topServeKmh: top ?? null,
+    rallyBalls: of('rally').length,
+    rallyKmh: typical(speeds('rally')),
   };
 }

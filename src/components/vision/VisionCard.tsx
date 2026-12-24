@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Button } from '@/components/ui/Button';
 import { GrowBar } from '@/components/ui/Motion';
 import { Card } from '@/components/ui/Screen';
+import { matchShots, summariseShots } from '@/domain/analytics/shots';
 import { Match } from '@/domain/types';
 import { formatClock } from '@/domain/video';
 import { shotsByPoint, summarizeVision } from '@/domain/vision';
@@ -57,7 +58,8 @@ export function VisionCard({ match }: { match: Match }) {
     const notable = (tagged.length ? tagged.map((b) => ({ t: b.t, call: b.call.call, margin: b.call.marginM, kind: b.kind })) : result.bounces.map((b) => ({ t: b.t, call: b.rallyCall, margin: b.marginM, kind: 'rally' as const })))
       .filter((b) => b.call !== 'in')
       .slice(0, 8);
-    return { summary: summarizeVision(points, result.bounces), mapped, notable, court: Boolean(result.court) };
+    // Speeds are yours only, and only when Seam knows which end you were at (see domain/analytics/shots).
+    return { summary: summarizeVision(points, result.bounces), mine: summariseShots(matchShots(match, result).shots, 'me'), mapped, notable, court: Boolean(result.court) };
   }, [entry?.result, match]);
 
   const start = async (): Promise<void> => {
@@ -118,8 +120,8 @@ export function VisionCard({ match }: { match: Match }) {
           <View style={styles.kpis}>
             {[
               { label: 'In', value: analysis.summary.inPct === null ? '—' : `${Math.round(analysis.summary.inPct * 100)}%` },
-              { label: 'Fastest serve', value: analysis.summary.fastestServeKmh ? `${Math.round(analysis.summary.fastestServeKmh)}` : '—', unit: 'km/h' },
-              { label: 'Avg shot', value: analysis.summary.avgShotKmh ? `${Math.round(analysis.summary.avgShotKmh)}` : '—', unit: 'km/h' },
+              { label: 'Your fastest serve', value: analysis.mine.topServeKmh ? `${Math.round(analysis.mine.topServeKmh)}` : '—', unit: 'km/h' },
+              { label: 'Your rally ball', value: analysis.mine.rallyKmh ? `${Math.round(analysis.mine.rallyKmh)}` : '—', unit: 'km/h' },
               { label: 'Deep', value: analysis.summary.deepPct === null ? '—' : `${Math.round(analysis.summary.deepPct * 100)}%` },
             ].map((k) => (
               <View key={k.label} style={[styles.kpi, { backgroundColor: t.color.surfaceAlt }]} accessible accessibilityLabel={`${k.label}: ${k.value} ${k.unit ?? ''}`}>
