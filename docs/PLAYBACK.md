@@ -6,10 +6,19 @@ How the review screen plays, scrubs and draws over a recording, and how fast it 
 |---|---|
 | `src/domain/playback.ts` | Moments to jump to, snapping, which frame to load ahead, "latest seek wins" (pure) |
 | `src/domain/overlay.ts` | Bounce calls, ball trail, when court lines may show (pure) |
+| `src/domain/highlights.ts` | Which points are highlights, why, and which fit in a given time (pure) |
 | `src/features/review/segmentDeck.ts` | Two players acting as one continuous video. No React; tested with fake players |
 | `src/features/review/useSegmentPlayer.ts` | Connects the deck to expo-video |
 | `src/features/review/Scrubber.tsx`, `Timeline.tsx` | The match strip and the rally close-up |
 | `src/features/review/ReviewOverlay.tsx`, `useVision.ts` | Draws the analysis, frame by frame |
+
+## Highlights
+
+A point is a highlight when it is a match, set or break point, an ace, a winner, or a rally of 9 or
+more shots. The weights that rank them are judgement calls, not something measured. An automatic guess
+marked "Check this" doesn't count as a winner or an ace. Rallies are cut to their last 25 seconds.
+Choosing "Highlights" on the review screen plays them back to back. `pickHighlights` keeps the best that
+fit a length, in playing order; it is there for exports, which don't exist yet.
 
 ## What a coach sees
 

@@ -4,10 +4,11 @@ import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Controls';
+import { findHighlights, HighlightReason } from '@/domain/highlights';
 import { buildMoments, neighbour, predictNext } from '@/domain/playback';
 import { initialState, replay } from '@/domain/scoring';
 import { Match, Point, VideoSegment } from '@/domain/types';
-import { buildReel, formatClock, reelPosition, totalDuration } from '@/domain/video';
+import { buildReel, formatClock, reelDuration, reelPosition, totalDuration } from '@/domain/video';
 import { VisionResult } from '@/domain/vision';
 import { useTheme } from '@/theme';
 import { stageId } from './frameReady';
@@ -16,15 +17,25 @@ import { Timeline } from './Timeline';
 import { useSegmentPlayer } from './useSegmentPlayer';
 import { useVision } from './useVision';
 
-type Filter = 'all' | 'myWinners' | 'pressure' | 'long' | 'lost';
+type Filter = 'all' | 'highlights' | 'myWinners' | 'pressure' | 'long' | 'lost';
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All points' },
+  { value: 'highlights', label: 'Highlights' },
   { value: 'myWinners', label: 'My winners & aces' },
   { value: 'pressure', label: 'Break / set points' },
   { value: 'long', label: 'Long rallies' },
   { value: 'lost', label: 'Points I lost' },
 ];
+
+const REASON_LABEL: Record<HighlightReason, string> = {
+  matchPoint: 'Match point',
+  setPoint: 'Set point',
+  breakPoint: 'Break point',
+  ace: 'Ace',
+  winner: 'Winner',
+  longRally: 'Long rally',
+};
 
 const RATES = [0.25, 0.5, 1, 2];
 const FRAME = 1 / 30;
@@ -77,10 +88,14 @@ export function ReviewPlayer({ match, segments, startAt = 0, sharedVision, onTim
   const r = useMemo(() => replay(match.format, match.firstServer, match.points), [match]);
   const names = { me: match.myName, opp: match.opponentName };
 
+  const highlights = useMemo(() => new Map(findHighlights(match).map((h) => [h.pointIndex, h])), [match]);
+
   const keep = useMemo(() => {
     const ctx = r.contexts;
     return (p: Point, i: number): boolean => {
       switch (filter) {
+        case 'highlights':
+          return highlights.has(i);
         case 'myWinners':
           return p.winner === 'me' && (p.outcome === 'winner' || p.outcome === 'ace' || p.outcome === 'serviceWinner' || !p.outcome);
         case 'pressure':
@@ -93,11 +108,22 @@ export function ReviewPlayer({ match, segments, startAt = 0, sharedVision, onTim
           return true;
       }
     };
-  }, [filter, r.contexts]);
+  }, [filter, highlights, r.contexts]);
 
-  const reel = useMemo(() => buildReel(match.points, { filter: keep }), [match.points, keep]);
+  const reel = useMemo(
+    () =>
+      filter === 'highlights'
+        ? [...highlights.values()].map((h) => ({ start: h.start, end: h.end, points: [h.pointIndex] }))
+        : buildReel(match.points, { filter: keep }),
+    [filter, highlights, match.points, keep],
+  );
   const timedPoints = useMemo(() => match.points.map((p, i) => ({ p, i })).filter(({ p, i }) => p.startT !== undefined && keep(p, i)), [match.points, keep]);
-  const jumps = useMemo(() => timedPoints.map(({ p }) => Math.max(0, (p.startT as number) - LEAD_SEC)).sort((x, y) => x - y), [timedPoints]);
+  /** Where a jump to a point lands. A very long rally in the highlights starts near its ending. */
+  const landing = useCallback(
+    (p: Point, i: number): number => (filter === 'highlights' ? highlights.get(i)?.start : undefined) ?? Math.max(0, (p.startT as number) - LEAD_SEC),
+    [filter, highlights],
+  );
+  const jumps = useMemo(() => timedPoints.map(({ p, i }) => landing(p, i)).sort((x, y) => x - y), [timedPoints, landing]);
   const moments = useMemo(() => buildMoments(match.points, vision.result), [match.points, vision.result]);
   const hasShots = moments.some((m) => m.kind === 'shot');
   const duration = Math.max(totalDuration(segments), ...match.points.map((p) => p.endT ?? 0));
@@ -134,6 +160,15 @@ export function ReviewPlayer({ match, segments, startAt = 0, sharedVision, onTim
     // Measured from the contact, not from where the last jump landed just before it.
     const shot = neighbour(moments, now() + SHOT_LEAD_SEC, dir, 'shot', isPlaying ? BACK_GRACE_SEC / 2 : 0);
     if (shot) void seek(Math.max(0, shot.t - SHOT_LEAD_SEC));
+  };
+
+  /** Highlights are a reel to watch: choosing them starts the first one. */
+  const chooseFilter = (value: Filter): void => {
+    setFilter(value);
+    const [first] = highlights.values();
+    if (value !== 'highlights' || !first) return;
+    setSkipDead(true);
+    void seek(first.start, { play: true });
   };
 
   const step = (dir: 1 | -1): void => {
@@ -235,12 +270,14 @@ export function ReviewPlayer({ match, segments, startAt = 0, sharedVision, onTim
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4 }}>
         {FILTERS.map((f) => (
-          <Chip key={f.value} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />
+          <Chip key={f.value} label={f.label} selected={filter === f.value} onPress={() => chooseFilter(f.value)} />
         ))}
       </ScrollView>
 
       <Text style={[t.type.small, { marginVertical: 6 }]}>
-        {timedPoints.length} point{timedPoints.length === 1 ? '' : 's'} · {formatClock(reel.reduce((s, c) => s + c.end - c.start, 0))} of action
+        {filter === 'highlights' && timedPoints.length === 0
+          ? 'No highlights yet. Aces, winners, long rallies and big points show up here once they are scored with video.'
+          : `${timedPoints.length} point${timedPoints.length === 1 ? '' : 's'} · ${formatClock(reelDuration(reel))} of action`}
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {timedPoints.map(({ p, i }) => {
@@ -250,14 +287,14 @@ export function ReviewPlayer({ match, segments, startAt = 0, sharedVision, onTim
               key={p.id}
               accessibilityRole="button"
               accessibilityLabel={`Point ${i + 1}, ${names[p.winner]} won, at ${formatClock(p.startT as number)}`}
-              onPress={() => void seek(Math.max(0, (p.startT as number) - LEAD_SEC), { play: true })}
+              onPress={() => void seek(landing(p, i), { play: true })}
               style={[
                 styles.pointChip,
                 { minHeight: t.minTouch, borderColor: active ? t.color.ball : t.color.border, backgroundColor: p.winner === 'me' ? t.color.me : t.color.opp },
               ]}
             >
               <Text style={{ color: p.winner === 'me' ? t.color.onMe : t.color.onOpp, ...t.fonts.bodyBold, fontSize: 13 }}>
-                {i + 1} · {r.contexts[i]?.scoreBefore ?? ''}
+                {i + 1} · {filter === 'highlights' ? highlights.get(i)?.reasons.map((x) => REASON_LABEL[x]).join(', ') : (r.contexts[i]?.scoreBefore ?? '')}
               </Text>
             </Pressable>
           );

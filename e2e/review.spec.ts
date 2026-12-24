@@ -28,7 +28,7 @@ test('opens paused, and arrow keys move along the timeline', async ({ page }) =>
 test('a jump into another part of the recording lands on the point and stays there', async ({ page }) => {
   await page.getByRole('button', { name: 'Skip dead time' }).click(); // leave only the jump moving the video
   await page.getByRole('button', { name: 'Next point', exact: true }).click();
-  await expect(page.getByLabel('Time 0:02')).toBeVisible();
+  await expect(page.getByLabel(/^Time 0:0[23]$/)).toBeVisible(); // lands on 2.8 s and plays on
   await page.getByRole('button', { name: 'Pause' }).click();
   // Point 2 starts at 3.8 s: one second before that is 0.8 s into the second part.
   const landed = await onScreen(page);
@@ -71,6 +71,17 @@ test('overlay layers can be switched on and off', async ({ page }) => {
   const lines = await overlay.locator('line').count();
   await page.getByRole('button', { name: 'Court lines' }).click();
   await expect(overlay.locator('line')).toHaveCount(lines + 9);
+});
+
+test('Highlights plays the best points and says why each was chosen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click();
+  await expect(page.getByText('1 · Winner')).toBeVisible();
+  await expect(page.getByText(/^2 · /)).toHaveCount(0); // an unforced error is not a highlight
+  await expect(page.getByText(/^1 point · /)).toBeVisible();
+  // It starts by itself, and stops when the only highlight is over (3.0 s) instead of running on.
+  await expect.poll(async () => (await onScreen(page))?.paused).toBe(false);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 8000 });
+  await expect(page.getByLabel('Time 0:03')).toBeVisible();
 });
 
 test('no serious accessibility violations', async ({ page }) => {
