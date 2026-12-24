@@ -77,8 +77,15 @@ const add = (r: Ratio, made: boolean): Ratio => ({ made: r.made + (made ? 1 : 0)
  */
 export const MIN_SERVE_TAGGED = 0.8;
 
-/** What we know about the serve on a point: the tag, or a double fault recorded as the outcome. */
-const serveOf = (p: Point): ServeResult | undefined => (p.outcome === 'doubleFault' ? 'double' : p.serve);
+/**
+ * What we know about the serve on a point: the tag, or a double fault recorded as the outcome.
+ * The auto-scorer writes "first" whenever it saw no fault, including when it saw no serve at all,
+ * so on its points "first" means "don't know".
+ */
+export function serveOf(p: Point): ServeResult | undefined {
+  if (p.outcome === 'doubleFault') return 'double';
+  return p.auto && p.serve === 'first' ? undefined : p.serve;
+}
 
 /**
  * The outcome, if it can have happened: only the server hits aces and service winners, and only

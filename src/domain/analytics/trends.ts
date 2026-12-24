@@ -7,7 +7,7 @@
  */
 import { pct, Ratio } from '../stats';
 import { sumRatios, Z95 } from './confidence';
-import { bothCourts, Evidence, isReliable } from './evidence';
+import { allCourts, Evidence, isReliable } from './evidence';
 import { MetricId } from './glossary';
 
 export interface TrendMetric {
@@ -19,8 +19,8 @@ export interface TrendMetric {
 }
 
 export const TREND_METRICS: TrendMetric[] = [
-  { id: 'firstServeIn', label: 'First serves in', higherIsBetter: true, of: (e) => bothCourts(e.me.firstIn) },
-  { id: 'servePointsWon', label: 'Points won serving', higherIsBetter: true, of: (e) => bothCourts(e.me.serveWon) },
+  { id: 'firstServeIn', label: 'First serves in', higherIsBetter: true, of: (e) => allCourts(e.me.firstIn) },
+  { id: 'servePointsWon', label: 'Points won serving', higherIsBetter: true, of: (e) => allCourts(e.me.serveWon) },
   { id: 'secondServeWon', label: 'Points won on second serve', higherIsBetter: true, of: (e) => e.me.secondWon },
   { id: 'returnPointsWon', label: 'Points won returning', higherIsBetter: true, of: (e) => e.me.returnWon },
   { id: 'breakPoints', label: 'Break points won', higherIsBetter: true, of: (e) => e.me.breakWon },
@@ -92,6 +92,7 @@ export function findTrends(evidence: readonly Evidence[]): Trend[] {
 export function describeTrend(t: Trend): string {
   const show = (r: Ratio): string => `${Math.round((100 * r.made) / Math.max(1, r.total))}%`;
   if (t.direction === 'notEnough') {
+    if (t.values.length >= MIN_MATCHES * 2) return 'Too few of these points so far to compare.';
     return t.values.length === 0 ? 'Not recorded yet.' : `Needs ${MIN_MATCHES * 2} matches with this recorded; you have ${t.values.length}.`;
   }
   const change = `${show(t.recent)} in your last ${t.counts.recent} matches, ${show(t.earlier)} before`;

@@ -16,10 +16,28 @@ export interface MatchAnalysis {
 
 const videoOf = (match: Match, entry: VisionEntry | undefined): MatchShots | null => (entry?.result ? matchShots(match, entry.result) : null);
 
-export function analyseOne(match: Match, entry: VisionEntry | undefined, goals: Goals): MatchAnalysis {
+type Counted = Pick<MatchAnalysis, 'evidence' | 'video'>;
+
+/**
+ * Matches and vision results are never changed in place, so counts for the same two objects stay
+ * right. Without this, every live point or upload tick would recount the whole history.
+ */
+const cache = new WeakMap<Match, Counted & { result: unknown }>();
+
+function countMatch(match: Match, entry: VisionEntry | undefined): Counted {
+  const hit = cache.get(match);
+  if (hit && hit.result === entry?.result) return hit;
   const video = videoOf(match, entry);
-  const evidence = matchEvidence(match, video);
-  return { evidence, video, insights: findInsights(evidence, { firstServeGoal: goals.firstServePct, opponent: match.opponentName }) };
+  const counted = { video, evidence: matchEvidence(match, video), result: entry?.result };
+  cache.set(match, counted);
+  return counted;
+}
+
+export function analyseOne(match: Match, entry: VisionEntry | undefined, goals: Goals): MatchAnalysis {
+  const { evidence, video } = countMatch(match, entry);
+  // In doubles the counts belong to the pair, so they say nothing about either player.
+  const insights = match.kind === 'singles' ? findInsights(evidence, { firstServeGoal: goals.firstServePct, opponent: match.opponentName }) : [];
+  return { evidence, video, insights };
 }
 
 export function useMatchAnalysis(match: Match | undefined): MatchAnalysis | null {
@@ -45,14 +63,15 @@ export function analyseGame(matches: readonly Match[], vision: Record<string, Vi
   const usable = matches
     .filter((m) => m.status !== 'live' && m.kind === 'singles' && m.points.length >= MIN_POINTS)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((m) => matchEvidence(m, videoOf(m, vision[m.id])))
-    .filter(isReliable);
-  const recent = sumEvidence(usable.slice(-TAKEAWAY_MATCHES));
+    .map((m) => ({ evidence: countMatch(m, vision[m.id]).evidence, dated: m.source !== 'imported' }))
+    .filter((x) => isReliable(x.evidence));
+  const evidence = usable.map((x) => x.evidence);
+  const recent = sumEvidence(evidence.slice(-TAKEAWAY_MATCHES));
   return {
     used: usable.length,
-    career: sumEvidence(usable),
+    career: sumEvidence(evidence),
     insights: recent ? findInsights(recent, { firstServeGoal: goals.firstServePct, opponent }) : [],
-    trends: findTrends(usable),
+    trends: findTrends(usable.filter((x) => x.dated).map((x) => x.evidence)),
   };
 }
 

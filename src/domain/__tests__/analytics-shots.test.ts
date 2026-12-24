@@ -173,9 +173,42 @@ describe('summariseShots', () => {
   const serve = (kmh: number | null, by: Side = 'me'): PlayerShot => ({ pointIndex: 0, t: 0, by, kind: 'serve', depthM: 5, acrossM: 1, call: { call: 'in', marginM: 1 }, kmh });
   test('a lone spike is not your fastest serve', () => {
     const s = summariseShots([serve(210), serve(152), serve(150), serve(140), serve(null), serve(190, 'opp')], 'me');
-    expect(s).toEqual({ serves: 5, serveKmh: 151, topServeKmh: 152, rallyBalls: 0, rallyKmh: null });
+    expect(s).toEqual({ serves: 5, serveKmh: 151, topServeKmh: 152, rallyBalls: 0, rallyKmh: null, deep: { made: 0, total: 0 } });
   });
   test('too few speeds: nothing is claimed', () => {
     expect(summariseShots([serve(150), serve(149)], 'me')).toMatchObject({ serves: 2, serveKmh: null, topServeKmh: null });
+  });
+});
+
+describe('faults and deciding points', () => {
+  // Three clean service points settle the ends (me near), then the point under test.
+  const bounce = (t: number, x: number, y: number): VisionBounce => ({ t, img: [0, 0], court: [x, y], rallyCall: 'in', marginM: 1, speed: null });
+  const scenario = (winners: Side[], noAd: boolean, last: (t: number) => VisionBounce[]) => {
+    const points: Point[] = winners.map((winner, i) => ({ id: `${i}`, winner, startT: i * 30, endT: i * 30 + 12 }));
+    const serves = winners.slice(0, -1).map((_, i) => bounce(i * 30 + 1, i % 2 === 0 ? -2 : 2, -5));
+    const bounces = [...serves, ...last((winners.length - 1) * 30)];
+    const match = { kind: 'singles' as const, format: { ...DEFAULT_FORMAT, noAd }, firstServer: 'me' as Side, points };
+    const index = winners.length - 1;
+    return matchShots(match, { bounces, shots: [] }).shots.filter((s) => s.pointIndex === index);
+  };
+  const FOUR: Side[] = ['me', 'opp', 'me', 'opp', 'me'];
+
+  test('a fault missed by metres is dropped and the second serve is still a serve', () => {
+    const shots = scenario(FOUR, false, (t) => [bounce(t + 1, -2, -8.4), bounce(t + 7, -2, -5), bounce(t + 8.6, 1, 9)]);
+    expect(shots.map((s) => [s.kind, s.by, s.serveNumber])).toEqual([['serve', 'me', 2], ['rally', 'opp', undefined]]);
+  });
+
+  test('a deep ball soon after is a rally ball, not a second serve', () => {
+    const shots = scenario(FOUR, false, (t) => [bounce(t + 1, -2, -8.4), bounce(t + 3, -2, -5)]);
+    expect(shots.map((s) => s.kind)).toEqual(['rally']);
+  });
+
+  test('no-ad deciding point: a serve to either box counts, with no side given', () => {
+    const deciding: Side[] = ['me', 'opp', 'me', 'opp', 'me', 'opp', 'me'];
+    [-2, 2].forEach((x) => {
+      const [s] = scenario(deciding, true, (t) => [bounce(t + 1, x, -5)]);
+      expect(s).toMatchObject({ kind: 'serve', by: 'me', call: { call: 'in' } });
+      expect(s.court).toBeUndefined();
+    });
   });
 });

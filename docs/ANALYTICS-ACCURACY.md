@@ -2,15 +2,15 @@
 
 What was measured, what wasn't, and how to repeat it. The test data is the
 [Match Charting Project](https://github.com/JeffSackmann/tennis_MatchChartingProject)
-(CC BY-NC-SA): professional matches charted by hand. It is used only for checking. None of it, and
-no figure derived from it, is in the app or this repository's code.
+(CC BY-NC-SA): professional matches charted by hand. It is used only for checking. No match data and
+no professional benchmark is in the app or this repository.
 
 ## Results
 
 | Question | Test | Result |
 |---|---|---|
 | Is the statistics maths right? | Recount 2,048 women's matches, compare with published totals | Serve points, aces, break points, return points: 100% of matches agree. First serves in 99.6%, double faults and unforced errors 98.9% |
-| Do takeaways hold up? | 122 players with 10+ matches: find takeaways in half their matches, look in the other half | "Clear": 184 of 196 held (94%). "Worth watching": 95 of 133 (71%). A coin flip would hold about 50% |
+| Do takeaways hold up? | 122 players with 10+ matches: find takeaways in half their matches, look in the other half | "Clear": 186 of 196 held (95%). "Worth watching": 84 of 108 (78%). A coin flip would hold about 50% |
 | Does Seam invent patterns? | 400 simulated matches between two equal players with no patterns | Fewer than 15% got any "clear" takeaway, counting every rule except double faults (enforced by a test) |
 | Does it invent trends? | 500 simulated players whose level never changes, only their opponents | Fewer than 12% are told a number is moving (enforced by a test). A perfect 95% test would say so 5% of the time |
 | Does the clutch line overclaim? | 5,310 real player-matches | It makes a claim in 6% of them; the old version did in 63% |
@@ -29,11 +29,23 @@ Matches that couldn't be compared were left out of the first row: 279 without fu
   from behind the baseline with every point charted by hand.
 - **Rally lengths from sound are estimates.** On the broadcast they were within one shot only 33
   times in 119, worse than always guessing three (58). A phone near the court should hear better,
-  but that hasn't been measured.
+  but that hasn't been measured. Until it is, the app labels them as estimates and gives no advice
+  from them.
 - **Serve speed is an average from racket to bounce.** Radar reads the speed off the racket. By a drag
   calculation that is about 20% higher.
+- **The takeaway score is uneven.** Most "clear" ones were double faults, first serves and unforced
+  errors. "Harder on one side" held only 2 of 4 times, too few to judge. "Worth watching" unforced
+  errors held 9 of 20 times, so the app no longer shows them; the 78% was measured after that
+  change, on the same matches, so it is slightly flattering.
+- **Rally length was tested with hand-counted lengths** (13 of 14 clear ones held). The app has no
+  hand-counted lengths today, so that takeaway doesn't appear yet. Takeaways from video shots
+  (depth, misses, serve direction) couldn't be tested, because the charts have no positions.
 - **The takeaway test used professionals,** charted by hand. Club matches are more
   varied and tagged less carefully.
+- **Auto-scored matches show no first-serve percentage.** The auto-scorer writes "first serve" when
+  it saw no fault, which includes not seeing the serve, so that tag is treated as unknown.
+- **Doubles gets counts, not advice.** The numbers belong to the pair.
+- **Imported matches are left out of trends,** because Seam doesn't know when they were played.
 - **"Unforced" is a judgement** made by whoever tags the point.
 
 ## Rules the app follows
@@ -53,4 +65,3 @@ Matches that couldn't be compared were left out of the first row: 279 without fu
 npx tsx scripts/analytics/check-stats.ts <charting-w-points-2020s.csv> <charting-w-stats-Overview.csv>
 npx tsx scripts/analytics/check-insights.ts <charting-w-points-2020s.csv>
 npx tsx scripts/analytics/check-shots.ts <vision.json> <points.csv> <match_id> <truth-times.json> [speedboard.json]
-```

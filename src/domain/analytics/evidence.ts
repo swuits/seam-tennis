@@ -4,14 +4,16 @@
  */
 import { REVIEW_BELOW } from '../autoscore';
 import { computeClutch, PressureSplit } from '../clutch';
-import { replay } from '../scoring';
-import { Ratio, serveTagging, validOutcome } from '../stats';
+import { initialState, replay } from '../scoring';
+import { Ratio, serveOf, serveTagging, validOutcome } from '../stats';
 import { Match, Point, Side, otherSide } from '../types';
-import { HALF_LENGTH, HALF_SINGLES } from '../vision';
+import { HALF_DOUBLES, HALF_LENGTH, HALF_SINGLES } from '../vision';
 import { sumRatios } from './confidence';
-import { depthZone, MatchShots, PlayerShot, ServeDirection } from './shots';
+import { deepShare, isReceiversChoice, MatchShots, PlayerShot, ServeDirection } from './shots';
 
 export type Court = 'deuce' | 'ad';
+/** Which side a point was served from; "either" is a no-ad deciding point, where the receiver picks. */
+export type ServedFrom = Court | 'either';
 
 /** How a player lost points. "error" is a miss seen on video, where nobody judged forced or unforced. */
 export interface LostPoints {
@@ -26,8 +28,8 @@ export interface LostPoints {
 }
 
 export interface SideEvidence {
-  firstIn: Record<Court, Ratio>;
-  serveWon: Record<Court, Ratio>;
+  firstIn: Record<ServedFrom, Ratio>;
+  serveWon: Record<ServedFrom, Ratio>;
   firstWon: Ratio;
   secondWon: Ratio;
   /** Second serves that landed in, of all second serves. */
@@ -58,6 +60,8 @@ export interface Evidence {
   points: number;
   /** Points whose winner Seam guessed and nobody has checked. */
   unsure: number;
+  /** Points whose rally length was estimated from sound or video, not counted by a person. */
+  rallyEstimated: number;
   me: SideEvidence;
   opp: SideEvidence;
   pressure: PressureSplit;
@@ -77,8 +81,8 @@ const add = (r: Ratio, made: boolean): Ratio => ({ made: r.made + (made ? 1 : 0)
 const directions = (): Record<ServeDirection, number> => ({ wide: 0, body: 0, T: 0 });
 
 export const emptySideEvidence = (): SideEvidence => ({
-  firstIn: { deuce: none(), ad: none() },
-  serveWon: { deuce: none(), ad: none() },
+  firstIn: { deuce: none(), ad: none(), either: none() },
+  serveWon: { deuce: none(), ad: none(), either: none() },
   firstWon: none(),
   secondWon: none(),
   secondIn: none(),
@@ -114,16 +118,15 @@ function lostHow(p: Point, server: Side): keyof LostPoints {
   }
 }
 
-function addShots(side: SideEvidence, shots: readonly PlayerShot[]): SideEvidence {
-  const rally = shots.filter((s) => s.kind === 'rally');
-  const landedIn = rally.filter((s) => s.call.call !== 'out');
-  const missed = rally.filter((s) => s.call.call === 'out');
-  const long = missed.filter((s) => s.depthM - HALF_LENGTH > Math.abs(s.acrossM) - HALF_SINGLES).length;
+function addShots(side: SideEvidence, shots: readonly PlayerShot[], doubles: boolean): SideEvidence {
+  const halfWidth = doubles ? HALF_DOUBLES : HALF_SINGLES;
+  const missed = shots.filter((s) => s.kind === 'rally' && s.call.call === 'out');
+  const long = missed.filter((s) => s.depthM - HALF_LENGTH > Math.abs(s.acrossM) - halfWidth).length;
   const count = (court: Court): Record<ServeDirection, number> =>
     shots.reduce((acc, s) => (s.court === court && s.direction ? { ...acc, [s.direction]: acc[s.direction] + 1 } : acc), directions());
   return {
     ...side,
-    deep: { made: landedIn.filter((s) => depthZone(s.depthM) === 'deep').length, total: landedIn.length },
+    deep: deepShare(shots),
     missedLong: { made: long, total: missed.length },
     serveDirection: { deuce: count('deuce'), ad: count('ad') },
   };
@@ -135,10 +138,11 @@ function withUnforcedShare(s: SideEvidence): SideEvidence {
   return total > 0 && judged / total >= MIN_LOST_TAGGED ? { ...s, unforcedShare: { made: s.lost.unforced, total: judged } } : s;
 }
 
-export function matchEvidence(match: Pick<Match, 'format' | 'firstServer' | 'points'>, video?: Pick<MatchShots, 'shots' | 'rallyLengths'> | null): Evidence {
+export function matchEvidence(match: Pick<Match, 'format' | 'firstServer' | 'points'> & Partial<Pick<Match, 'kind'>>, video?: Pick<MatchShots, 'shots' | 'rallyLengths'> | null): Evidence {
   const { contexts, history } = replay(match.format, match.firstServer, match.points);
   const { complete } = serveTagging(match);
   let sides: Record<Side, SideEvidence> = { me: emptySideEvidence(), opp: emptySideEvidence() };
+  let rallyEstimated = 0;
   const update = (side: Side, fn: (s: SideEvidence) => SideEvidence): void => {
     sides = { ...sides, [side]: fn(sides[side]) };
   };
@@ -149,9 +153,10 @@ export function matchEvidence(match: Pick<Match, 'format' | 'firstServer' | 'poi
     const receiver = otherSide(server);
     const loser = otherSide(p.winner);
     const held = p.winner === server;
-    const before = i === 0 || history[i - 1].lastEvent !== 'point' ? { me: 0, opp: 0 } : history[i - 1].game;
-    const court: Court = (before.me + before.opp) % 2 === 0 ? 'deuce' : 'ad';
-    const serve = validOutcome(p, server) === 'doubleFault' ? 'double' : p.serve;
+    const before = i === 0 ? initialState(match.format, match.firstServer) : history[i - 1];
+    const parity: Court = (before.game.me + before.game.opp) % 2 === 0 ? 'deuce' : 'ad';
+    const court: ServedFrom = isReceiversChoice(before, match.format.noAd) ? 'either' : parity;
+    const serve = validOutcome(p, server) === 'doubleFault' ? 'double' : serveOf(p);
 
     update(server, (s) => {
       const base = {
@@ -178,6 +183,7 @@ export function matchEvidence(match: Pick<Match, 'format' | 'firstServer' | 'poi
     const how = lostHow(p, server);
     update(loser, (s) => ({ ...s, lost: { ...s.lost, [how]: s.lost[how] + 1 } }));
 
+    if (p.rallyLength ? p.autoDetected : video?.rallyLengths[ctx.index]) rallyEstimated += 1;
     const length = p.rallyLength ?? video?.rallyLengths[ctx.index];
     const half = contexts.length < MIN_FOR_HALVES ? null : i < contexts.length / 2 ? 'early' : 'late';
     (['me', 'opp'] as const).forEach((side) =>
@@ -193,11 +199,12 @@ export function matchEvidence(match: Pick<Match, 'format' | 'firstServer' | 'poi
     );
   });
 
-  const finish = (side: Side): SideEvidence => withUnforcedShare(addShots(sides[side], (video?.shots ?? []).filter((s) => s.by === side)));
+  const finish = (side: Side): SideEvidence => withUnforcedShare(addShots(sides[side], (video?.shots ?? []).filter((s) => s.by === side), match.kind === 'doubles'));
   return {
     matches: 1,
     points: contexts.length,
     unsure: contexts.filter((c) => (match.points[c.index].auto?.confidence ?? 1) < REVIEW_BELOW).length,
+    rallyEstimated,
     me: finish('me'),
     opp: finish('opp'),
     pressure: computeClutch(match).split,
@@ -212,4 +219,4 @@ function addDeep<T>(a: T, b: T): T {
 
 export const sumEvidence = (all: readonly Evidence[]): Evidence | null => (all.length ? all.reduce((a, b) => addDeep(a, b)) : null);
 
-export const bothCourts = (r: Record<Court, Ratio>): Ratio => sumRatios([r.deuce, r.ad]);
+export const allCourts = (r: Record<ServedFrom, Ratio>): Ratio => sumRatios([r.deuce, r.ad, r.either]);

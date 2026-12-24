@@ -1,8 +1,9 @@
-import { Evidence, emptySideEvidence, isReliable, matchEvidence, rallyBucket, sumEvidence } from '../analytics/evidence';
+import { allCourts, Evidence, emptySideEvidence, isReliable, matchEvidence, rallyBucket, sumEvidence } from '../analytics/evidence';
 import { GLOSSARY } from '../analytics/glossary';
 import { findInsights, Insight, suggestedDrills } from '../analytics/insights';
 import { PlayerShot } from '../analytics/shots';
 import { describeTrend, findTrends, overdispersion, TREND_METRICS } from '../analytics/trends';
+import { clutchFrom } from '../clutch';
 import { DRILL_TEMPLATES } from '../practice';
 import { applyPoint, currentServer, initialState } from '../scoring';
 import { computeStats, Ratio } from '../stats';
@@ -17,6 +18,7 @@ const blank = (patch: Partial<Evidence> = {}): Evidence => ({
   matches: 1,
   points: 100,
   unsure: 0,
+  rallyEstimated: 0,
   me: emptySideEvidence(),
   opp: emptySideEvidence(),
   pressure: { serve: { pressure: none(), other: none() }, receive: { pressure: none(), other: none() } },
@@ -117,15 +119,38 @@ describe('evidence', () => {
     expect(findInsights({ ...x, me: { ...x.me, secondIn: r(1, 60) } }, OPTIONS)).toEqual([]);
   });
 
+  test('no-ad deciding points belong to neither side, but still count', () => {
+    const noAd = { ...DEFAULT_FORMAT, noAd: true };
+    const pts: Point[] = ['me', 'opp', 'me', 'opp', 'me', 'opp', 'me'].map((winner, i) => ({ id: `${i}`, winner: winner as Side }));
+    const x = matchEvidence({ format: noAd, firstServer: 'me', points: pts });
+    expect(x.me.serveWon).toEqual({ deuce: r(3, 3), ad: r(0, 3), either: r(1, 1) });
+    expect(allCourts(x.me.serveWon)).toEqual(r(4, 7));
+  });
+
+  test('auto-scored "first" serves are unknown, not first serves in', () => {
+    const auto = points.map((p) => ({ ...p, serve: 'first' as const, autoDetected: true, auto: { method: 'winner', confidence: 0.9 } }));
+    const x = matchEvidence({ ...m, points: auto });
+    expect(allCourts(x.me.firstIn).total).toBe(0);
+    expect(computeStats({ ...m, points: auto }).me.firstServeIn.total).toBe(0);
+    expect(x.rallyEstimated).toBe(points.length);
+  });
+
+  test('doubles: a ball in the tramlines is not wide', () => {
+    const out: PlayerShot = { pointIndex: 0, t: 1, by: 'me', kind: 'rally', depthM: 12.4, acrossM: 5.4, call: { call: 'out', marginM: -0.5 }, kmh: null };
+    const video = { rallyLengths: {}, shots: [out] };
+    expect(matchEvidence({ ...m, kind: 'doubles' }, video).me.missedLong).toEqual(r(1, 1));
+    expect(matchEvidence({ ...m, kind: 'singles' }, video).me.missedLong).toEqual(r(0, 1));
+  });
+
   test('rally buckets', () => expect([1, 4, 5, 8, 9].map(rallyBucket)).toEqual(['short', 'short', 'medium', 'medium', 'long']));
 });
 
 describe('takeaways', () => {
   test('each pattern is named, with its counts and a drill', () => {
-    expect(only(me({ firstIn: { deuce: r(20, 40), ad: r(10, 40) } }))).toMatchObject({ id: 'first-serve', kind: 'focus', strength: 'clear', detail: '38% (30 of 80) landed in. Your goal is 60%.', drills: ['First serves — ad side'] });
-    expect(only(me({ firstIn: { deuce: r(35, 40), ad: r(35, 40) } })).kind).toBe('strength');
+    expect(only(me({ firstIn: { deuce: r(20, 40), ad: r(10, 40), either: none() } }))).toMatchObject({ id: 'first-serve', kind: 'focus', strength: 'clear', detail: '38% (30 of 80) landed in. Your goal is 60%.', drills: ['First serves — ad side'] });
+    expect(only(me({ firstIn: { deuce: r(35, 40), ad: r(35, 40), either: none() } })).kind).toBe('strength');
     expect(only(me({ secondIn: r(20, 30) }))).toMatchObject({ id: 'double-faults', detail: '10 of your 30 second serves missed. Aim for one in ten or fewer.' });
-    expect(only(me({ serveWon: { deuce: r(30, 40), ad: r(15, 40) } })).title).toMatch(/ad side/);
+    expect(only(me({ serveWon: { deuce: r(30, 40), ad: r(15, 40), either: none() } })).title).toMatch(/ad side/);
     expect(only(me({ rally: { short: r(40, 60), medium: r(10, 30), long: r(5, 20) } }))).toMatchObject({ id: 'rally-length', kind: 'focus' });
     expect(only(me({ rally: { short: r(15, 60), medium: r(20, 30), long: r(15, 20) } })).kind).toBe('strength');
     expect(only(me({ early: r(40, 60), late: r(20, 60) }))).toMatchObject({ id: 'halves', kind: 'focus' });
@@ -136,9 +161,11 @@ describe('takeaways', () => {
   });
 
   test('compared with the player across the net', () => {
+    // Second serves are compared only when they landed in; here they all did.
+    const landed = (key: string, x: Ratio) => (key === 'secondWon' ? { secondIn: r(x.total, x.total) } : {});
     const versus = (key: 'secondWon' | 'unforcedShare' | 'deep', mine: Ratio, theirs: Ratio) =>
-      only(blank({ me: { ...emptySideEvidence(), [key]: mine }, opp: { ...emptySideEvidence(), [key]: theirs } }));
-    expect(versus('secondWon', r(8, 40), r(24, 40)).detail).toBe('You won 20% (8 of 40) behind your second serve; Alex won 60% (24 of 40).');
+      only(blank({ me: { ...emptySideEvidence(), [key]: mine, ...landed(key, mine) }, opp: { ...emptySideEvidence(), [key]: theirs, ...landed(key, theirs) } }));
+    expect(versus('secondWon', r(8, 40), r(24, 40)).detail).toBe('When your second serve landed in, you won 20% (8 of 40); Alex won 60% (24 of 40).');
     expect(versus('secondWon', r(24, 40), r(8, 40)).kind).toBe('strength');
     expect(versus('unforcedShare', r(30, 40), r(10, 40)).kind).toBe('focus');
     expect(versus('unforcedShare', r(10, 40), r(30, 40)).kind).toBe('strength');
@@ -152,13 +179,31 @@ describe('takeaways', () => {
     expect(only(blank({ pressure: split(38) })).kind).toBe('strength');
   });
 
+  test('estimated rally lengths give no advice', () => {
+    const e = me({ rally: { short: r(40, 60), medium: r(10, 30), long: r(5, 20) } });
+    expect(findInsights({ ...e, rallyEstimated: 1 }, OPTIONS)).toEqual([]);
+  });
+
+  test('double faults alone are not "your second serve is being attacked"', () => {
+    const e = blank({ me: { ...emptySideEvidence(), secondWon: r(20, 60), secondIn: r(40, 60) }, opp: { ...emptySideEvidence(), secondWon: r(30, 60), secondIn: r(60, 60) } });
+    expect(findInsights(e, OPTIONS).map((i) => i.id)).toEqual(['double-faults']);
+  });
+
+  test('pressure: silent whenever the clutch card calls it luck', () => {
+    const split = { serve: { pressure: r(18, 40), other: r(120, 200) }, receive: { pressure: none(), other: none() } };
+    const { verdict, z } = clutchFrom(split);
+    expect(verdict).toBe('unclear');
+    expect(z).toBeLessThan(-1.645);
+    expect(findInsights(blank({ pressure: split }), OPTIONS)).toEqual([]);
+  });
+
   test('small samples and small gaps say nothing', () => {
-    expect(findInsights(me({ secondIn: r(2, 6), serveWon: { deuce: r(9, 9), ad: r(0, 9) } }), OPTIONS)).toEqual([]);
-    expect(findInsights(me({ serveWon: { deuce: r(22, 40), ad: r(20, 40) }, secondIn: r(30, 30) }), OPTIONS)).toEqual([]);
+    expect(findInsights(me({ secondIn: r(2, 6), serveWon: { deuce: r(9, 9), ad: r(0, 9), either: none() } }), OPTIONS)).toEqual([]);
+    expect(findInsights(me({ serveWon: { deuce: r(22, 40), ad: r(20, 40), either: none() }, secondIn: r(30, 30) }), OPTIONS)).toEqual([]);
   });
 
   test('surest first; drills are unique, real, and only for things to work on', () => {
-    const all = findInsights(me({ secondIn: r(10, 30), firstIn: { deuce: r(18, 40), ad: r(18, 40) }, missedLong: r(2, 20) }), OPTIONS);
+    const all = findInsights(me({ secondIn: r(10, 30), firstIn: { deuce: r(18, 40), ad: r(18, 40), either: none() }, missedLong: r(2, 20) }), OPTIONS);
     expect(all.map((i) => i.z)).toEqual([...all.map((i) => i.z)].sort((a, b) => b - a));
     const drills = suggestedDrills(all);
     expect(drills[0].drill).toBe('Second serves (kick)');
@@ -182,7 +227,7 @@ describe('takeaways', () => {
 });
 
 describe('trends', () => {
-  const withFirst = (rates: number[], total = 60): Evidence[] => rates.map((x) => me({ firstIn: { deuce: r(Math.round(x * total), total), ad: none() } }));
+  const withFirst = (rates: number[], total = 60): Evidence[] => rates.map((x) => me({ firstIn: { deuce: r(Math.round(x * total), total), ad: none(), either: none() } }));
   const first = (e: Evidence[]) => findTrends(e)[0];
 
   test('a real climb, a real slide, and ordinary wobble', () => {
@@ -203,6 +248,11 @@ describe('trends', () => {
     expect(describeTrend(first(withFirst([0.5, 0.5, 0.5, 0.5, 0.5, 0.5])))).toMatch(/normal ups and downs/);
   });
 
+  test('enough matches but too few points: blames the points, not the matches', () => {
+    const t = findTrends(Array.from({ length: 8 }, () => me({ breakWon: r(1, 2) }))).find((x) => x.metric.id === 'breakPoints');
+    expect(t && describeTrend(t)).toBe('Too few of these points so far to compare.');
+  });
+
   test('matches full of guesses are left out', () => {
     expect(first(withFirst([0.5, 0.5]).map((e) => ({ ...e, unsure: 80 }))).values).toEqual([]);
   });
@@ -220,7 +270,7 @@ describe('trends', () => {
       // Same player throughout, whose true rate moves with the opponent (±10 points).
       const e = Array.from({ length: 10 }, () => {
         const p = 0.5 + (rnd() - 0.5) * 0.2;
-        return me({ firstIn: { deuce: r(Array.from({ length: 60 }, rnd).filter((x) => x < p).length, 60), ad: none() } });
+        return me({ firstIn: { deuce: r(Array.from({ length: 60 }, rnd).filter((x) => x < p).length, 60), ad: none(), either: none() } });
       });
       if (first(e).direction !== 'steady') told += 1;
     }

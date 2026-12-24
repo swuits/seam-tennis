@@ -30,3 +30,24 @@ test('one match without video still has evidence', () => {
   expect(a.video).toBeNull();
   expect(a.evidence.points).toBeGreaterThan(0);
 });
+
+test('doubles: numbers, but no advice to one player', () => {
+  const singles = analyseOne(match({}), undefined, GOALS);
+  expect(singles.insights.length).toBeGreaterThan(0);
+  expect(analyseOne(match({ kind: 'doubles' }), undefined, GOALS).insights).toEqual([]);
+});
+
+test('imported matches count for takeaways but not for trends', () => {
+  const g = analyseGame([match({}), match({ source: 'imported' })], {}, GOALS);
+  expect(g.used).toBe(2);
+  expect(Math.max(...g.trends.map((t) => t.values.length))).toBe(1);
+});
+
+test('a match is counted once until it or its video changes', () => {
+  const m = match({});
+  const first = analyseOne(m, undefined, GOALS).evidence;
+  expect(analyseOne(m, undefined, GOALS).evidence).toBe(first);
+  expect(analyseOne({ ...m }, undefined, GOALS).evidence).not.toBe(first);
+  const entry = { status: 'done', result: { bounces: [], shots: [] } } as unknown as Parameters<typeof analyseOne>[1];
+  expect(analyseOne(m, entry, GOALS).video).not.toBeNull();
+});

@@ -11,7 +11,7 @@
 import { clutchFrom } from '../clutch';
 import { Ratio } from '../stats';
 import { rateDifferenceZ, sumRatios } from './confidence';
-import { bothCourts, Court, Evidence, isReliable } from './evidence';
+import { allCourts, Court, Evidence, isReliable } from './evidence';
 import { MetricId } from './glossary';
 import { ServeDirection } from './shots';
 
@@ -71,7 +71,7 @@ export const SECOND_IN_TARGET = 0.9;
 type Rule = (e: Evidence, o: InsightOptions) => Insight[];
 
 const firstServe: Rule = ({ me }, { firstServeGoal }) => {
-  const all = bothCourts(me.firstIn);
+  const all = allCourts(me.firstIn);
   const z = againstTarget(all, firstServeGoal);
   const goal = `${Math.round(firstServeGoal * 100)}%`;
   const weaker: Court = me.firstIn.ad.total && (!me.firstIn.deuce.total || me.firstIn.ad.made / me.firstIn.ad.total < me.firstIn.deuce.made / me.firstIn.deuce.total) ? 'ad' : 'deuce';
@@ -114,18 +114,23 @@ const secondServeIn: Rule = ({ me }) => {
 };
 
 const secondServeWon: Rule = ({ me, opp }, { opponent }) => {
-  const z = between(me.secondWon, opp.secondWon);
+  // Only serves that landed in: double faults have their own takeaway and nobody attacked them.
+  const landed = (s: Evidence['me']): Ratio => ({ made: s.secondWon.made, total: s.secondIn.made });
+  const [mine, theirs] = [landed(me), landed(opp)];
+  const z = between(mine, theirs);
   return graded(z, () => ({
     id: 'second-serve',
     ...((z as number) < 0
       ? { kind: 'focus' as const, title: 'Your second serve is being attacked', advice: 'Aim deeper and at the weaker wing, and be ready for the return before it comes.', drills: [SECOND_SERVE_DRILL] }
       : { kind: 'strength' as const, title: 'You win the second-serve battle', advice: 'Keep stepping in on their second serve.', drills: ['Returns deep'] }),
-    detail: `You won ${counted(me.secondWon)} behind your second serve; ${opponent} won ${counted(opp.secondWon)}.`,
+    detail: `When your second serve landed in, you won ${counted(mine)}; ${opponent} won ${counted(theirs)}.`,
     metric: 'secondServeWon',
   }));
 };
 
-const rallies: Rule = ({ me }) => {
+/** Only from lengths a person counted: estimates from sound were worse than guessing on a broadcast (docs/ANALYTICS-ACCURACY.md). */
+const rallies: Rule = ({ me, rallyEstimated }) => {
+  if (rallyEstimated > 0) return [];
   const long = sumRatios([me.rally.medium, me.rally.long]);
   const z = between(me.rally.short, long);
   return graded(z, () => ({
@@ -138,8 +143,10 @@ const rallies: Rule = ({ me }) => {
   }));
 };
 
-const unforced: Rule = ({ me, opp }, { opponent }) => {
+const unforced: Rule = ({ me, opp }, { opponent, minZ }) => {
   const z = between(me.unforcedShare, opp.unforcedShare);
+  // Weaker gaps held in unseen matches no more often than a coin flip (9 of 20), so they stay unsaid.
+  if (z !== null && Math.abs(z) < (minZ ?? Z_CLEAR)) return [];
   return graded(z, () => ({
     id: 'unforced',
     detail: `${counted(me.unforcedShare)} of the points you lost were unforced errors, against ${counted(opp.unforcedShare)} for ${opponent}.`,
@@ -163,8 +170,10 @@ const fading: Rule = ({ me, matches }) => {
   }));
 };
 
-const pressure: Rule = ({ pressure: split }) => {
-  const { clutchIndex, z } = clutchFrom(split);
+const pressure: Rule = ({ pressure: split }, { minZ }) => {
+  const { clutchIndex, verdict, z } = clutchFrom(split);
+  // Never say more than the clutch card on the same screen does.
+  if (minZ === undefined && verdict !== 'rises' && verdict !== 'fades') return [];
   const big = sumRatios([split.serve.pressure, split.receive.pressure]);
   return graded(clutchIndex === null ? null : z, () => ({
     id: 'pressure',

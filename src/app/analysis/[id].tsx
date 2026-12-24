@@ -61,6 +61,8 @@ export default function MatchAnalysisScreen() {
           empty={
             e.points === 0
               ? 'Score some points and Seam will look for patterns.'
+              : match.kind === 'doubles'
+                ? 'Takeaways are for singles. In doubles the numbers belong to the pair, so they can’t say what one player should work on.'
               : !reliable
                 ? `Seam guessed the winner of ${e.unsure} of ${e.points} points from the video and isn’t sure of them. Check the ones marked “Check this” on the match page, then come back for takeaways.`
                 : 'Nothing stands out beyond luck in this match. That’s common: patterns usually show over several matches, on the Your game page.'
@@ -78,7 +80,7 @@ export default function MatchAnalysisScreen() {
         </Section>
       ) : null}
 
-      <Section title="Points won, by rally length">
+      <Section title={e.rallyEstimated ? 'Points won, by estimated rally length' : 'Points won, by rally length'}>
         <Card>
           {rally.length ? <Bars bars={rally} midline /> : <Text style={t.type.body}>Rally lengths come from recording the match. This one doesn’t have them.</Text>}
           <ExplainLink metric="rallyLength" />

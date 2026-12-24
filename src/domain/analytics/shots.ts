@@ -18,6 +18,7 @@
 import { cleanShots, End, halfOf, otherEnd } from '../autoscore';
 import { currentServer, initialState, replay, ScoreState } from '../scoring';
 import { Match, Side, otherSide } from '../types';
+import { Ratio } from '../stats';
 import { median } from './confidence';
 import { HALF_DOUBLES, HALF_LENGTH, HALF_SINGLES, LineCall, rallyCall, serveCall, SERVICE_FROM_NET, VisionBounce, VisionResult } from '../vision';
 
@@ -90,17 +91,29 @@ const POSSIBLE = {
 
 const depthOf = (b: VisionBounce): number => Math.abs(b.court[1]);
 
+/** The line call for a serve; with the side unknown, for whichever box suits the bounce better. */
+function boxCall(b: VisionBounce, server: End, deuce: boolean | null): LineCall {
+  const into = (d: boolean): LineCall => serveCall(b.court[0], b.court[1], server === 'near', d);
+  if (deuce !== null) return into(deuce);
+  const [a, c] = [into(true), into(false)];
+  return a.marginM >= c.marginM ? a : c;
+}
+
 /** The bounce, seen as a serve from `server`'s end; null when it is nowhere near that box. */
-function asServe(b: VisionBounce, server: End, deuce: boolean): LineCall | null {
+function asServe(b: VisionBounce, server: End, deuce: boolean | null): LineCall | null {
   if (halfOf(b) === server) return null;
-  const call = serveCall(b.court[0], b.court[1], server === 'near', deuce);
+  const call = boxCall(b, server, deuce);
   return call.marginM >= -SERVE_MISS_M ? call : null;
 }
+
+/** No-ad deciding point: the receiver chooses which side to receive on. */
+export const isReceiversChoice = (s: Pick<ScoreState, 'game' | 'inTiebreak'>, noAd: boolean): boolean => noAd && !s.inTiebreak && s.game.me === 3 && s.game.opp === 3;
 
 interface PointFrame {
   index: number;
   server: Side;
-  deuce: boolean;
+  /** Null on a no-ad deciding point: the receiver picks the side, so it could be either box. */
+  deuce: boolean | null;
   /** Players have swapped ends an odd number of times since the start. */
   swapped: boolean;
   bounces: VisionBounce[];
@@ -125,7 +138,7 @@ function framesOf(match: MatchInput, vision: VisionInput): PointFrame[] {
       frames.push({
         index: i,
         server: currentServer(before),
-        deuce: (before.game.me + before.game.opp) % 2 === 0,
+        deuce: isReceiversChoice(before, match.format.noAd) ? null : (before.game.me + before.game.opp) % 2 === 0,
         swapped,
         bounces: inside(bounces),
         shots: inside(strikes),
@@ -147,7 +160,7 @@ export function voteEnds(frames: readonly PointFrame[]): { myStart: End; agree: 
     const server: End = otherEnd(halfOf(first));
     // The two boxes on this half are for different sides of the court, so a ball in the other
     // box was not this serve: it says nothing.
-    if (serveCall(first.court[0], first.court[1], server === 'near', f.deuce).call === 'out') return;
+    if (boxCall(first, server, f.deuce).call === 'out') return;
     const myEnd = f.server === 'me' ? server : otherEnd(server);
     votes[f.swapped ? otherEnd(myEnd) : myEnd] += 1;
   });
@@ -186,7 +199,8 @@ function shotsInPoint(f: PointFrame, serverEnd: End, doubles: boolean): PlayerSh
     acrossM: (hitter === 'near' ? 1 : -1) * b.court[0],
   });
   let last: VisionBounce | undefined;
-  let lastServe: PlayerShot | undefined;
+  let serves = 0;
+  let faultAt: number | null = null;
   let rallying = false;
   f.bounces.forEach((b) => {
     const secondBounce = last !== undefined && halfOf(last) === halfOf(b) && b.t - last.t < SAME_BALL_SEC;
@@ -194,21 +208,24 @@ function shotsInPoint(f: PointFrame, serverEnd: End, doubles: boolean): PlayerSh
     if (secondBounce) return;
 
     if (!rallying) {
-      const call = asServe(b, serverEnd, f.deuce);
-      const isFirst = lastServe === undefined;
-      const isSecond = lastServe?.serveNumber === 1 && lastServe.call.call !== 'in' && b.t - lastServe.t >= SECOND_SERVE_GAP;
-      if (call && (isFirst || isSecond)) {
+      const isSecond = serves === 1 && faultAt !== null && b.t - faultAt >= SECOND_SERVE_GAP;
+      if (halfOf(b) !== serverEnd && (serves === 0 || isSecond)) {
+        const call = asServe(b, serverEnd, f.deuce);
+        serves += 1;
+        faultAt = call?.call === 'in' ? null : b.t;
+        // Nowhere near the box: a wild fault, or a rally ball whose serve Vision missed. It can't
+        // be told which, so it is dropped rather than counted as either.
+        if (!call) return;
         const s = base(b, f.server, serverEnd);
-        lastServe = {
+        out.push({
           ...s,
           kind: 'serve',
-          serveNumber: isFirst ? 1 : 2,
-          court: f.deuce ? 'deuce' : 'ad',
+          serveNumber: serves === 1 ? 1 : 2,
+          court: f.deuce === null ? undefined : f.deuce ? 'deuce' : 'ad',
           direction: call.call === 'out' ? undefined : serveDirection(s.acrossM),
           call,
           kmh: speedOf(b, 'serve'),
-        };
-        out.push(lastServe);
+        });
         return;
       }
     }
@@ -252,6 +269,12 @@ export function matchShots(match: MatchInput, vision: VisionInput): MatchShots {
   };
 }
 
+/** Rally balls landing past halfway between service line and baseline, of those that landed in. */
+export function deepShare(shots: readonly PlayerShot[]): Ratio {
+  const landedIn = shots.filter((s) => s.kind === 'rally' && s.call.call !== 'out');
+  return { made: landedIn.filter((s) => depthZone(s.depthM) === 'deep').length, total: landedIn.length };
+}
+
 export interface ShotSummary {
   serves: number;
   /** Median and fastest serve, km/h; null with too few to say. */
@@ -259,6 +282,7 @@ export interface ShotSummary {
   topServeKmh: number | null;
   rallyBalls: number;
   rallyKmh: number | null;
+  deep: Ratio;
 }
 
 /** Speeds needed before a typical speed is shown. */
@@ -283,5 +307,6 @@ export function summariseShots(shots: readonly PlayerShot[], by: Side): ShotSumm
     topServeKmh: top ?? null,
     rallyBalls: of('rally').length,
     rallyKmh: typical(speeds('rally')),
+    deep: deepShare(mine),
   };
 }
