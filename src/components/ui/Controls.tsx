@@ -67,7 +67,7 @@ export function Segmented<T extends string | number>({
               onPress={() => onChange(o.value)}
               style={[styles.segItem, { minHeight: t.minTouch - 4 }]}
             >
-              <Text numberOfLines={1} style={{ fontFamily: t.fonts.bodyBold, fontSize: 15, color: selected ? t.color.onSelected : t.color.text }}>
+              <Text numberOfLines={1} style={{ ...t.fonts.bodyBold, fontSize: 15, color: selected ? t.color.onSelected : t.color.text }}>
                 {o.label}
               </Text>
             </Pressable>
@@ -137,7 +137,7 @@ export function Field({ label, error, ...input }: TextInputProps & { label: stri
             color: t.color.text,
             backgroundColor: focused ? t.color.surface : t.color.surfaceAlt,
             borderColor: error ? t.color.danger : focused ? t.color.text : 'transparent',
-            fontFamily: t.fonts.body,
+            ...t.fonts.body,
           },
         ]}
       />
@@ -167,7 +167,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
         },
       ]}
     >
-      <Text style={{ fontFamily: t.fonts.bodyMedium, fontSize: 14, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
+      <Text style={{ ...t.fonts.bodyMedium, fontSize: 14, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
     </PressableScale>
   );
 }

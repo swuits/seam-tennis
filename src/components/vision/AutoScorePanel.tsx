@@ -124,7 +124,7 @@ export function AutoScorePanel({ match, result }: { match: Match; result: Vision
       </Text>
       <View style={[styles.preview, { backgroundColor: t.color.surfaceAlt }]} accessible accessibilityLabel={`Resulting score ${scoreLine(preview, match.format)}`}>
         <Text style={t.type.label}>Resulting score</Text>
-        <Text style={{ fontFamily: t.fonts.display, fontSize: 22, color: t.color.text, fontVariant: ['tabular-nums'] }}>{scoreLine(preview, match.format)}</Text>
+        <Text style={{ ...t.fonts.display, fontSize: 22, color: t.color.text, fontVariant: ['tabular-nums'] }}>{scoreLine(preview, match.format)}</Text>
         <Text style={t.type.small}>
           You started at the {proposal.myStartEnd === 'near' ? 'camera' : 'far'} end (worked out from the first serve).
         </Text>

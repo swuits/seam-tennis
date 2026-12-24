@@ -36,11 +36,19 @@ between nested contexts.
 - **Ink for action, yellow for the ball.** Primary buttons are near-black pills. Optic yellow
   appears once or twice per screen: the ＋ button, the game-score tile, the serving ball, a stamp.
   Red only means *live* or *recording*.
-- **Editorial type.** Instrument Serif for titles, always with room for an italic word
-  ("Every point, *kept.*"). Geist for everything functional. Big numbers use Geist Light with the
-  decimals and units dimmed (`<Numeral>`), so the eye reads the whole number first.
+- **Apple's own type.** One family: the system font (SF Pro on iPhone, iPad and Apple browsers;
+  the platform's own sans elsewhere, since SF Pro may only ship on Apple devices). Hierarchy comes
+  from weight and size: bold titles that tighten as they grow, semibold headings, regular body.
+  Titles are two-tone, the last words in grey ("Every point, kept."), as on Apple's product
+  pages. Big numbers use SF Light with the decimals and units dimmed (`<Numeral>`). Nothing to
+  download, so the first frame is never held back for fonts.
 - **Physical feedback.** Buttons sink onto a lip on touch-down (not release). Irreversible actions
   fill while held. Springs everywhere, interruptible, and honouring Reduce Motion.
+- **Calm transitions.** Screens push and pop natively, and you can swipe back from anywhere on the
+  screen, not just the edge. Tabs cross-fade in 180 ms. Each screen's content settles in with a
+  short fade and a 10 pt rise. Lists that change in place (match filters, deleted points, a
+  point's edit row) fade rows in and out while the rest glide to their new places. With Reduce
+  Motion on, tabs switch instantly and pushes become a plain fade.
 - **Tennis, not "sports app".** The details are true to the game (below), never clip-art.
 
 ## Tokens (`src/theme/tokens.ts`)

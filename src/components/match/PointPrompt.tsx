@@ -33,7 +33,7 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
       onPress={() => onWinner(side)}
       style={[styles.choice, { backgroundColor: side === 'me' ? t.color.me : t.color.opp, minHeight: 72 * t.touchScale }]}
     >
-      <Text style={{ fontFamily: t.fonts.display, fontSize: 20, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
+      <Text style={{ ...t.fonts.display, fontSize: 20, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
         {side === 'me' ? 'Me' : names.opp}
       </Text>
     </PressableScale>
@@ -54,7 +54,7 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
         {choice('opp')}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Not a point, dismiss" onPress={onDismiss} style={[styles.dismiss, { minHeight: t.minTouch }]}>
-        <Text style={{ fontFamily: t.fonts.bodyMedium, color: t.color.textMuted }}>Not a point</Text>
+        <Text style={{ ...t.fonts.bodyMedium, color: t.color.textMuted }}>Not a point</Text>
       </Pressable>
     </Animated.View>
   );

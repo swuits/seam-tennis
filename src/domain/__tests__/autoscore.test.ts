@@ -222,3 +222,32 @@ describe('real clip regression: recording starts mid-rally', () => {
     expect(r.winner).toBe('far');
   });
 });
+
+describe('rallyWindowsFrom', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { rallyWindowsFrom } = require('../autoscore') as typeof import('../autoscore');
+  const rally = (t0: number) => [t0, t0 + 1.2, t0 + 2.4, t0 + 3.6];
+
+  test('without camera spans, strikes are grouped across the whole video', () => {
+    expect(rallyWindowsFrom([...rally(10), ...rally(40)])).toHaveLength(2);
+  });
+
+  test('strikes heard while the camera is away (close-ups, ball bouncing before a serve) are ignored', () => {
+    const hits = [...rally(10), 25, 26, 27, ...rally(40)];
+    const w = rallyWindowsFrom(hits, [
+      [9, 16],
+      [39, 46],
+    ]);
+    expect(w).toHaveLength(2);
+    expect(w[0].startT).toBeGreaterThanOrEqual(9);
+    expect(w[1].endT).toBeLessThanOrEqual(46);
+  });
+
+  test('a rally split by a cut becomes two windows, one per camera span', () => {
+    const w = rallyWindowsFrom([10, 11, 12, 13, 14, 15], [
+      [9, 12.5],
+      [12.6, 16],
+    ]);
+    expect(w).toHaveLength(2);
+  });
+});

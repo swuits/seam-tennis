@@ -126,6 +126,59 @@ def _valid_path(path: str, user_id: str) -> bool:
     return len(parts) == 3 and parts[0] == user_id and parts[2].startswith("seg-") and ".." not in path
 
 
+CACHE = ROOT / "vision" / ".cache" / "jobs"
+UPLOAD_WAIT_SEC = 6 * 3600  # how long to wait for an app that's still uploading a long video
+UPLOAD_POLL_SEC = 5.0
+
+
+def _fetch_chunk(sb, path: str, wait_sec: float, on_wait=None) -> bytes:
+    """
+    Download one chunk, waiting while it hasn't been uploaded yet. Long imports are analysed
+    while the phone is still uploading, so "not there yet" is normal, not an error.
+    """
+    waited = 0.0
+    while True:
+        try:
+            return sb.storage.from_("videos").download(path)
+        except Exception as e:  # noqa: BLE001 — not found yet, or a network blip: both just mean wait
+            if _stop or waited >= wait_sec:
+                raise TimeoutError("The upload stopped before the end. Open Seam on your phone to finish it, then analyse again.") from e
+            if on_wait:
+                on_wait()
+            _nap(UPLOAD_POLL_SEC)
+            waited += UPLOAD_POLL_SEC
+
+
+def download_segment(sb, chunks: list[str], local: Path, ephemeral: bool = False, cache: Optional[Path] = None, on_chunk=None, wait_sec: float = NETWORK_RETRY_MAX_SEC) -> None:
+    """
+    Fetch one video into `local`. Long imported videos arrive in byte chunks (each under the
+    50 MB storage limit) that are concatenated back into the original file, in order.
+
+    `ephemeral` chunks are deleted from storage as soon as they're safely on this disk, so a
+    two-hour match never needs more than a few chunks of cloud storage. Received chunks are kept
+    in `cache` until the job ends, so a restarted worker picks up where it left off.
+    """
+    cache = cache or local.parent
+    cache.mkdir(parents=True, exist_ok=True)
+    for k, c in enumerate(chunks):
+        part = cache / f"{local.name}.part-{k:03d}"
+        if not part.exists():
+            data = _fetch_chunk(sb, c, wait_sec, on_wait=(lambda k=k: on_chunk(k, waiting=True)) if on_chunk else None)
+            tmp = part.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(part)  # atomic: a crash never leaves half a chunk that looks complete
+            if ephemeral:
+                try:
+                    sb.storage.from_("videos").remove([c])
+                except Exception as e:  # noqa: BLE001 — leftover chunks are only wasted space
+                    print(f"could not delete {c} ({type(e).__name__})", flush=True)
+        if on_chunk:
+            on_chunk(k, waiting=False)
+    with open(local, "wb") as out:
+        for k in range(len(chunks)):
+            out.write((cache / f"{local.name}.part-{k:03d}").read_bytes())
+
+
 def process(sb, job: dict) -> None:
     job_id, user_id, match_id = job["id"], job["user_id"], job["match_id"]
     segments = sorted(job["segments"], key=lambda s: s.get("offset", 0))
@@ -133,11 +186,27 @@ def process(sb, job: dict) -> None:
     with tempfile.TemporaryDirectory(prefix="seam-vision-") as tmp:
         for n, seg in enumerate(segments):
             path = seg.get("path", "")
-            if not _valid_path(path, user_id):
-                raise ValueError(f"segment outside the owner's folder: {path}")
+            chunks = seg.get("parts") or [path]
+            for p in [path, *chunks]:
+                if not _valid_path(p, user_id):
+                    raise ValueError(f"segment outside the owner's folder: {p}")
             local = Path(tmp) / Path(path).name
             _update(sb, job_id, message=f"Downloading part {n + 1} of {len(segments)}", progress=round(n / len(segments) * 0.95, 3))
-            local.write_bytes(retry(lambda path=path: sb.storage.from_("videos").download(path), "video download"))
+
+            def on_chunk(k: int, waiting: bool, n=n, total=len(chunks)) -> None:
+                if total > 1:
+                    what = "Waiting for the upload" if waiting else "Receiving video"
+                    _update(sb, job_id, message=f"{what} ({k + 1 if not waiting else k} of {total} pieces)")
+
+            download_segment(
+                sb,
+                chunks,
+                local,
+                ephemeral=bool(seg.get("ephemeral")),
+                cache=CACHE / job_id,
+                on_chunk=on_chunk,
+                wait_sec=UPLOAD_WAIT_SEC if seg.get("parts") else NETWORK_RETRY_MAX_SEC,
+            )
             windows = _windows_for(seg, job.get("windows"), seg.get("duration"))
             if windows == []:
                 continue  # no rallies in this segment
@@ -149,6 +218,7 @@ def process(sb, job: dict) -> None:
             parts.append(analyze(str(local), offset=float(seg.get("offset", 0)), windows=windows, progress=progress))
             local.unlink(missing_ok=True)
 
+    shutil.rmtree(CACHE / job_id, ignore_errors=True)
     result = merge(parts)
     result["matchId"] = match_id
     out_path = f"{user_id}/{match_id}/vision.json"
@@ -218,7 +288,13 @@ def run(once: bool = False) -> int:
                 process(sb, job)
             print("  done", flush=True)
         except Exception as e:  # report every failure back to the app, keep serving other jobs
+            if _stop:
+                # Shutting down mid-job is not a failure: the job is re-queued at the next start
+                # and resumes from the chunks already received.
+                print("stopped mid-job; it will resume at the next start", flush=True)
+                break
             traceback.print_exc()
+            shutil.rmtree(CACHE / job["id"], ignore_errors=True)
             try:
                 _update_essential(sb, job["id"], status="error", message=str(e)[:480])
             except Exception:  # noqa: BLE001 — still offline: it is re-queued at next start

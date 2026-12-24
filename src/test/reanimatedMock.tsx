@@ -49,4 +49,5 @@ module.exports = {
   SlideInDown: chain,
   SlideOutDown: chain,
   SlideOutUp: chain,
+  LinearTransition: chain,
 };

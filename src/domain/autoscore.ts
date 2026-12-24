@@ -202,10 +202,26 @@ export function inferStartEnd(firstServer: Side, firstBounce: VisionBounce | und
   return firstServer === 'me' ? serverEnd : otherEnd(serverEnd);
 }
 
-export function autoScore(input: AutoScoreInput, vision: { bounces: VisionBounce[]; shots?: VisionShot[]; hits: number[] }, idFor: (i: number) => string): AutoScoreResult {
+/**
+ * Rally windows from the strikes heard. When the result says when the main court camera was on
+ * (a TV broadcast cuts away between points), each point must sit inside one camera span, so
+ * strikes are grouped span by span and windows never cross a cut.
+ */
+export function rallyWindowsFrom(hits: readonly number[], views?: readonly [number, number][]): { startT: number; endT: number }[] {
+  if (!views?.length) return segmentPoints(hits).map((p) => ({ startT: p.startT, endT: p.endT }));
+  return views.flatMap(([a, b]) =>
+    segmentPoints(hits.filter((t) => t >= a && t <= b)).map((p) => ({ startT: Math.max(a, p.startT), endT: Math.min(b, p.endT) })),
+  );
+}
+
+export function autoScore(
+  input: AutoScoreInput,
+  vision: { bounces: VisionBounce[]; shots?: VisionShot[]; hits: number[]; views?: [number, number][] },
+  idFor: (i: number) => string,
+): AutoScoreResult {
   const bounces = [...vision.bounces].sort((a, b) => a.t - b.t);
   const shots = [...(vision.shots ?? vision.hits.map((t) => ({ t, side: null })))].sort((a, b) => a.t - b.t);
-  const windows = input.windows?.length ? input.windows : segmentPoints(vision.hits).map((p) => ({ startT: p.startT, endT: p.endT }));
+  const windows = input.windows?.length ? input.windows : rallyWindowsFrom(vision.hits, vision.views);
   const inWin = <T extends { t: number }>(xs: T[], w: { startT: number; endT: number }): T[] => xs.filter((x) => x.t >= w.startT && x.t <= w.endT + 1);
 
   const firstWin = windows[0];

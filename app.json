@@ -31,7 +31,7 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "bundler": "metro",
-      "name": "Seam — tennis recording & stats",
+      "name": "Seam \u2014 tennis recording & stats",
       "shortName": "Seam",
       "themeColor": "#FFFFFF",
       "backgroundColor": "#FFFFFF"
@@ -78,6 +78,12 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Seam checks your location once when a match starts, to log the weather and wind on court."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Seam opens the match videos you choose so it can score them."
         }
       ]
     ],

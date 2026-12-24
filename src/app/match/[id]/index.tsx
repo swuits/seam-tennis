@@ -61,6 +61,8 @@ export default function MatchSummary() {
   const setBreaks = r.contexts.filter((c) => c.event === 'set').map((c) => c.index);
   const hasVideo = match.video.length > 0;
   const untimed = match.points.some((p) => !p.autoDetected);
+  // An imported recording waiting for Seam Vision: lead with its progress, not an empty scorecard.
+  const scoringImport = match.source === 'imported' && match.points.length === 0;
 
   const run = async (label: string, fn: () => Promise<string>): Promise<void> => {
     setBusy(label);
@@ -94,9 +96,15 @@ export default function MatchSummary() {
         <Scoreboard state={r.state} format={match.format} names={names} />
       </View>
 
+      {scoringImport && isCloudEnabled ? (
+        <Section eyebrow="Imported recording" title="Scoring from the video">
+          <VisionCard match={match} />
+        </Section>
+      ) : null}
+
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
         {hasVideo ? <Button label="▶  Watch & review" onPress={() => router.push(`/match/${match.id}/review`)} style={{ flexGrow: 1 }} /> : null}
-        {!r.state.winner ? <Button label="Continue scoring" variant="secondary" onPress={() => {
+        {!r.state.winner && !scoringImport ? <Button label="Continue scoring" variant="secondary" onPress={() => {
           useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: 'live' }));
           router.push({ pathname: '/match/[id]/live', params: { id: match.id, record: hasVideo ? '1' : '0' } });
         }} style={{ flexGrow: 1 }} /> : null}
@@ -139,7 +147,7 @@ export default function MatchSummary() {
         <MomentumChart momentum={stats.momentum} names={names} setBreaks={setBreaks} />
       </Section>
 
-      {hasVideo && isCloudEnabled ? (
+      {hasVideo && isCloudEnabled && !scoringImport ? (
         <Section title="Ball tracking & line calls">
           <VisionCard match={match} />
         </Section>

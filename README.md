@@ -19,6 +19,7 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 | 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
 | 🎾 | **Complete tennis scoring** | Deuce/advantage or no-ad, tiebreaks, 10-point match tiebreak, short sets, best of 1/3/5, advantage final set, correct serve rotation and change of ends. |
 | 🤖 | **Auto-scoring** | After a match, Seam Vision decides who won each point (ace, double fault, out, net, winner) with a confidence per point. Use its score, or get a second opinion on yours. |
+| 📼 | **Import a recording** | Pick a match you filmed (Photos or Files), say who served first, and Seam scores every point from the footage. Long videos go to your Mac in 45 MB pieces that are deleted from the cloud as they arrive, so even a 2-hour match fits the free storage tier. |
 | ✏️ | **Edit any point** | The score is never stored, only replayed from the point list, so fixing a wrong call or inserting a forgotten point is always safe. (A top complaint about SwingVision.) |
 | 📊 | **Stats** | 1st serve %, points won on 1st/2nd serve, return points, break points won/saved, aces, double faults, winners, forced/unforced errors, longest streak, rally length, time in play. |
 | 📈 | **Momentum chart** | Running point difference with set markers, plus a text summary for screen readers. |
@@ -147,6 +148,12 @@ After analysis, **Score from video** decides every point:
 | Last landing not seen | Best guess (last hitter wins), flagged for a check |
 
 You and your opponent are told apart from the first server (set at match start) and the first serve's landing half. Seam then follows change of ends through the match. Each point gets a confidence score, and anything under 60% is marked **Check this**. The core rule is adapted from [philippdubach/tennis-vision](https://github.com/philippdubach/tennis-vision) (MIT).
+
+> **How accurate is it?** Measured on a full TV broadcast of the 2025 US Open women's final
+> (135 hand-charted points), Seam found 117 of the 123 points that could be timed, but picked the
+> right winner on only 60% of them. Broadcast cutaways, a small ball at 480p and commentary all
+> hurt. A fixed phone behind the baseline should do better, but that hasn't been measured yet.
+> Full results and how to repeat the test: [docs/AUTOSCORE-ACCURACY.md](docs/AUTOSCORE-ACCURACY.md).
 
 The upstream models are **personal use only** and are never committed. See [vision/README.md](vision/README.md) and [docs/CV-RESEARCH.md](docs/CV-RESEARCH.md).
 

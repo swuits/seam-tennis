@@ -19,6 +19,18 @@ export interface VisionEntry {
   message?: string;
   resultPath?: string;
   result?: VisionResult;
+  /**
+   * Videos too big for one file, being streamed to the worker in chunks, by segment index.
+   * Persisted so an upload interrupted by closing the app resumes where it stopped.
+   */
+  stream?: Record<string, StreamProgress>;
+}
+
+export interface StreamProgress {
+  /** Storage path of the whole video; chunks are `${base}.part-NNN`. */
+  base: string;
+  done: number;
+  total: number;
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';

@@ -106,3 +106,14 @@ export async function deleteOwner(owner: string): Promise<void> {
 export function localFileFor(_seg?: VideoSegment, _ownerId?: string): null {
   return null;
 }
+
+export async function segmentByteSize(seg: VideoSegment): Promise<number | null> {
+  const blob = await readSegmentBlob(seg);
+  return blob ? blob.size : null;
+}
+
+export async function readSegmentRange(seg: VideoSegment, _ownerId: string | undefined, start: number, end: number): Promise<Blob> {
+  const blob = await readSegmentBlob(seg);
+  if (!blob) throw new Error(`Video part ${seg.index + 1} isn't on this device any more.`);
+  return blob.slice(start, end);
+}

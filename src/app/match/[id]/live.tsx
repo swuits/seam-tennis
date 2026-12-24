@@ -160,7 +160,7 @@ export default function LiveMatch() {
           onPress={() => setRecording((r) => !r)}
           style={[styles.topBtn, { minHeight: t.minTouch }]}
         >
-          <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text }}>{recording ? 'Pause' : 'Resume'}</Text>
+          <Text style={{ ...t.fonts.bodyBold, color: t.color.text }}>{recording ? 'Pause' : 'Resume'}</Text>
         </Pressable>
       </View>
 
@@ -170,7 +170,7 @@ export default function LiveMatch() {
       {newBalls || (pointCount === 0 && recording && !finished) ? (
         <Animated.View entering={fadeIn} exiting={fadeOut} style={[styles.call, { borderColor: t.color.hairline, backgroundColor: t.color.surface }]} accessible accessibilityLiveRegion="polite">
           <View style={[styles.callBall, { backgroundColor: t.color.ball }]} />
-          <Text style={{ fontFamily: t.fonts.serifItalic, fontSize: 18, color: t.color.text }}>{newBalls ? UMPIRE.newBalls : UMPIRE.quiet}</Text>
+          <Text style={{ ...t.fonts.quote, fontSize: 18, color: t.color.text }}>{newBalls ? UMPIRE.newBalls : UMPIRE.quiet}</Text>
         </Animated.View>
       ) : null}
 

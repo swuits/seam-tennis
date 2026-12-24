@@ -31,6 +31,7 @@ const MENU: { label: string; detail: string; icon: IconName; href: string; testI
   { label: 'Start a match', detail: 'Score, record and let Seam call it', icon: 'tennisball', href: '/match/new', testID: 'menu-match' },
   { label: 'Practice session', detail: 'Drills, make or miss, streaks', icon: 'fitness', href: '/practice', testID: 'menu-practice' },
   { label: 'Quick score', detail: 'Scoring only, no camera', icon: 'stopwatch', href: '/match/new?quick=1', testID: 'menu-quick' },
+  { label: 'Import a recording', detail: 'Pick a video, Seam keeps the score', icon: 'film', href: '/match/import', testID: 'menu-import' },
 ];
 
 export function FloatingTabBar({ state, descriptors, navigateToTab, insets, meta }: BottomTabBarProps & { meta: Record<string, TabMeta> }) {
@@ -143,7 +144,7 @@ export function FloatingTabBar({ state, descriptors, navigateToTab, insets, meta
                   style={[styles.tab, { minHeight: Math.max(t.minTouch, 48) }]}
                 >
                   <Ionicons name={(focused ? m.icon : `${m.icon}-outline`) as IconName} size={20} color={focused ? t.color.onPrimary : t.color.textMuted} />
-                  {focused ? <Text style={[styles.tabLabel, { color: t.color.onPrimary, fontFamily: t.fonts.bodyBold }]}>{m.label}</Text> : null}
+                  {focused ? <Text style={[styles.tabLabel, { color: t.color.onPrimary, ...t.fonts.bodyBold }]}>{m.label}</Text> : null}
                 </Pressable>
               );
             })}

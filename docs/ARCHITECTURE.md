@@ -72,7 +72,7 @@ Platform files use the `.web.ts(x)` suffix and share a typed interface (`compone
 | `src/domain/weather.ts` | pure | Open-Meteo URL, response validation (zod), wind/heat read-outs |
 | `src/domain/liveScore.ts` | pure | Lock-screen summary of a match (sets, game, status line, short names) |
 | `src/lib/weather.ts` | effect | One coarse location fix at match start, then attaches `conditions` to the match; any failure is silent |
-| `src/lib/live/scoreActivity.ios.tsx` | effect | Live Activity (Expo Widgets): start, update per point, end; no-op on web/Android/Expo Go |
+| `src/lib/live/scoreActivity.ios.ts` + `LiveScoreLayout.ios.tsx` | effect | Live Activity (Expo Widgets): start, update per point, end; the widget layout is its own file and is only required outside Expo Go; no-op on web/Android |
 | `src/components/ui/{FloatingTabBar,ScrollChrome,Screen}.tsx` | UI | Floating pill tab bar shrinking on scroll, ＋ menu, collapsing titles |
 | `src/components/tennis/*` | UI | Ticket + barcode, Stamp, Scorecard, Sparkline |
 
@@ -81,3 +81,39 @@ The design system is documented in [DESIGN.md](DESIGN.md).
 **Native config.** `expo-widgets` adds an `ExpoWidgetsTarget` app extension at prebuild
 (`NSSupportsLiveActivities`, frequent updates on). `expo-location` adds the when-in-use
 permission string. Both are lazy-required at runtime, so Expo Go and the web build keep working.
+
+## v0.8 additions: importing a recorded match
+
+| Module | Kind | What it does |
+|---|---|---|
+| `src/app/match/import.tsx` | UI | Pick a video (Photos/Files, or a file on web), players, first server, format, surface |
+| `src/lib/video/pickVideo.ts` | effect | Pickers (Photos exports at 960×540), and reading a video's length when the picker doesn't say |
+| `src/lib/importMatch.ts` | effect | Creates the match (`source: 'imported'`), keeps the video in Seam's folder, starts the analysis |
+| `src/domain/video.ts` (`chunkRanges`, `chunkPath`) | pure | Splitting a long video into 45 MB byte ranges |
+| `src/lib/cloud/videoCloud.ts` (`streamSegment`) | effect | Uploads the chunks, pausing whenever 6 are waiting in storage |
+| `src/domain/evaluation.ts`, `scripts/eval-autoscore.ts` | pure / tool | Measures auto-scoring against a hand-charted match ([AUTOSCORE-ACCURACY.md](AUTOSCORE-ACCURACY.md)) |
+
+**Why chunks, and why streaming.** Storage takes at most 50 MB per file and 1 GB in total on
+the free tier, and a two-hour match can be several GB. So any video over 50 MB is sent as raw
+byte chunks (`seg-0.mp4.part-000`, `-001`…):
+
+```
+phone                              Supabase                         Mac worker
+  │ insert vision_jobs ────────────► segments: [{path, parts[N],     │
+  │   (all N chunk names known)       ephemeral: true}]  ◄── claim ──┤
+  │ PUT part-000 ──────────────────► storage ──────── download ─────►│ save to .cache/jobs/<id>/
+  │ PUT part-001 ──────────────────►           ◄────── delete ───────┤
+  │ (pauses while ≥ 6 parts wait)                                    │ … all parts → join → analyse
+```
+
+- The job is queued **before** the upload, listing every chunk name, so the worker can start
+  receiving straight away (it waits up to 6 hours for a chunk that hasn't arrived yet).
+- The worker deletes each chunk once it is safely on disk (`ephemeral`), and the phone never
+  gets more than 6 chunks ahead, so cloud storage use stays under ~300 MB for any length.
+- Progress is persisted after each chunk (`VisionEntry.stream`). If the app is closed, the next
+  background pass resumes from the next chunk; if the worker restarts, it resumes from the chunks
+  already in its cache. A job that ended in the meantime is not resumed.
+- No schema change: chunk lists live in the job's existing `segments` JSON. Videos under 50 MB
+  (every new recording) still use the normal one-file backup.
+- 60 fps video is analysed at every second frame (`engine.frame_stride`), matching the ~30 fps
+  the ball and bounce models were trained on and halving the work.

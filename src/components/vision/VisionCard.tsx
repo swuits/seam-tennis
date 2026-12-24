@@ -12,7 +12,7 @@ import { analyseMatch, refreshVision, shouldAutoAnalyse } from '@/lib/cloud/visi
 import { isCloudEnabled } from '@/lib/supabase';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
-import { serifLine } from '@/theme/tokens';
+import { displayLine } from '@/theme/tokens';
 import { CourtMap, MapBounce } from './CourtMap';
 import { WorkerStatus } from './WorkerStatus';
 import { AutoScorePanel } from './AutoScorePanel';
@@ -124,7 +124,7 @@ export function VisionCard({ match }: { match: Match }) {
             ].map((k) => (
               <View key={k.label} style={[styles.kpi, { backgroundColor: t.color.surfaceAlt }]} accessible accessibilityLabel={`${k.label}: ${k.value} ${k.unit ?? ''}`}>
                 <Text style={t.type.label}>{k.label}</Text>
-                <Text style={{ fontFamily: t.fonts.serif, fontSize: 30, lineHeight: serifLine(30), color: t.color.text }}>
+                <Text style={{ ...t.fonts.title, fontSize: 30, lineHeight: displayLine(30), color: t.color.text }}>
                   {k.value}
                   {k.unit && k.value !== '—' ? <Text style={[t.type.small, { fontSize: 12 }]}> {k.unit}</Text> : null}
                 </Text>
@@ -161,7 +161,7 @@ export function VisionCard({ match }: { match: Match }) {
                   style={[styles.callRow, { borderBottomColor: t.color.border, minHeight: t.minTouch }]}
                 >
                   <View style={[styles.badge, { backgroundColor: c.call === 'out' ? t.color.opp : 'transparent', borderColor: t.color.text, borderWidth: c.call === 'close' ? 1.5 : 0 }]}>
-                    <Text style={{ fontFamily: t.fonts.display, fontSize: 11, color: c.call === 'out' ? t.color.onOpp : t.color.text }}>{c.call.toUpperCase()}</Text>
+                    <Text style={{ ...t.fonts.display, fontSize: 11, color: c.call === 'out' ? t.color.onOpp : t.color.text }}>{c.call.toUpperCase()}</Text>
                   </View>
                   <Text style={[t.type.body, { flex: 1 }]}>
                     {c.kind === 'serve' ? 'Serve' : 'Rally'} · {c.margin > 0 ? 'in' : 'out'} by {Math.abs(Math.round(c.margin * 100))} cm

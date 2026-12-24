@@ -1,3 +1,4 @@
+import path from 'path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 
@@ -69,7 +70,7 @@ test('settings toggles high contrast', async ({ page }) => {
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
 
-for (const path of ['/', '/matches', '/match/new', '/match/new?quick=1', '/practice', '/profile', '/settings']) {
+for (const path of ['/', '/matches', '/match/new', '/match/new?quick=1', '/match/import', '/practice', '/profile', '/settings']) {
   test(`no serious accessibility violations on ${path}`, async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
@@ -100,4 +101,27 @@ test('surface choice is saved with the match', async ({ page }) => {
   await expect(page.getByText('Quiet, please.')).toBeVisible();
   const surface = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seam-store-v1') ?? '{}').state.matches as Record<string, { surface?: string }>)[0]?.surface);
   expect(surface).toBe('clay');
+});
+
+test('the + menu offers importing a recording', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('tab-new').click();
+  await page.getByTestId('menu-import').click();
+  await expect(page.getByRole('heading', { name: /from the tape/ })).toBeVisible();
+  await expect(page.getByTestId('import-start')).toBeDisabled();
+});
+
+test('importing a video creates a match that Seam scores from the footage', async ({ page }) => {
+  await page.goto('/match/import');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('import-files').click();
+  await (await chooser).setFiles(path.join(__dirname, 'fixtures', 'two-seconds.mp4'));
+  await expect(page.getByText('two-seconds.mp4')).toBeVisible();
+  await page.getByTestId('import-opponent').fill('Rafa');
+  await page.getByTestId('import-start').click();
+  await expect(page.getByRole('heading', { name: 'vs Rafa' })).toBeVisible();
+  const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seam-store-v1') ?? '{}').state.matches as Record<string, { source?: string; status: string; video: { uri: string; duration?: number }[] }>)[0]);
+  expect(saved).toMatchObject({ source: 'imported', status: 'finished' });
+  expect(saved.video[0].uri).toMatch(/^idb:\/\//);
+  expect(saved.video[0].duration).toBeGreaterThan(1.5);
 });

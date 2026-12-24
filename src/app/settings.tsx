@@ -54,7 +54,7 @@ export default function Settings() {
         </Card>
       </Section>
 
-      <Text style={[t.type.small, { textAlign: 'center', marginTop: 40, fontFamily: t.fonts.serifItalic, fontSize: 16 }]}>
+      <Text style={[t.type.small, { textAlign: 'center', marginTop: 40, ...t.fonts.quote, fontSize: 16 }]}>
         Seam: named for the curve that runs around every tennis ball.
       </Text>
       <Text style={[t.type.label, { textAlign: 'center', marginTop: 6 }]}>Scored the way it has been since 1877</Text>

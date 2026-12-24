@@ -53,7 +53,7 @@ export function SpeedTool({ time, onPause }: { time: number; onPause: () => void
       </View>
       {est ? (
         <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Estimated ${Math.round(est.peakMph)} miles per hour off the racket`} style={{ marginTop: 12 }}>
-          <Text style={{ fontFamily: t.fonts.display, fontSize: 40, color: t.color.text }}>
+          <Text style={{ ...t.fonts.display, fontSize: 40, color: t.color.text }}>
             {Math.round(est.peakMph)} <Text style={t.type.body}>mph</Text>
           </Text>
           <Text style={t.type.small}>

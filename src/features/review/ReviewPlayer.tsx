@@ -101,7 +101,7 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
 
   const ctrl = (label: string, onPress: () => void, a11y: string) => (
     <Pressable key={a11y} accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={[styles.ctrl, { minHeight: t.minTouch, minWidth: t.minTouch, backgroundColor: t.color.surfaceAlt }]}>
-      <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text, fontSize: 15 }}>{label}</Text>
+      <Text style={{ ...t.fonts.bodyBold, color: t.color.text, fontSize: 15 }}>{label}</Text>
     </Pressable>
   );
 
@@ -135,7 +135,7 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
           onPress={() => (isPlaying ? player.pause() : player.play())}
           style={[styles.play, { backgroundColor: t.color.ball, minHeight: t.minTouch + 8 }]}
         >
-          <Text style={{ fontFamily: t.fonts.display, fontSize: 18, color: t.color.onBall }}>{isPlaying ? 'Pause' : 'Play'}</Text>
+          <Text style={{ ...t.fonts.display, fontSize: 18, color: t.color.onBall }}>{isPlaying ? 'Pause' : 'Play'}</Text>
         </Pressable>
         {ctrl('›', () => step(1), 'Forward one frame')}
         {ctrl('⏭', () => jumpPoint(1), 'Next point')}
@@ -173,7 +173,7 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
                 { minHeight: t.minTouch, borderColor: active ? t.color.ball : t.color.border, backgroundColor: p.winner === 'me' ? t.color.me : t.color.opp },
               ]}
             >
-              <Text style={{ color: p.winner === 'me' ? t.color.onMe : t.color.onOpp, fontFamily: t.fonts.bodyBold, fontSize: 13 }}>
+              <Text style={{ color: p.winner === 'me' ? t.color.onMe : t.color.onOpp, ...t.fonts.bodyBold, fontSize: 13 }}>
                 {i + 1} · {r.contexts[i]?.scoreBefore ?? ''}
               </Text>
             </Pressable>

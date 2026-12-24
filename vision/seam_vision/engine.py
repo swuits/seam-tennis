@@ -42,19 +42,34 @@ def pick_device() -> str:
     return "cpu"
 
 
-def read_frames(path: str, start: int = 0, end: Optional[int] = None) -> Iterator[tuple[int, np.ndarray]]:
-    """Stream frames [start, end) resized to the 1280x720 working resolution (never holds the whole video)."""
+# The ball and bounce models were trained on ~25-30 fps broadcast video. Faster footage (an
+# iPhone at 60 fps) is analysed at every `stride`-th frame, which also halves the work.
+MAX_ANALYSIS_FPS = 32.0
+
+
+def frame_stride(fps: float) -> int:
+    """How many source frames make one analysed frame (1 at 30 fps, 2 at 60, 4 at 120)."""
+    return max(1, int(round(fps / 30.0))) if fps > MAX_ANALYSIS_FPS else 1
+
+
+def read_frames(path: str, start: int = 0, end: Optional[int] = None, stride: int = 1) -> Iterator[tuple[int, np.ndarray]]:
+    """
+    Stream analysed frames [start, end) resized to the 1280x720 working resolution (never holds
+    the whole video). Indexes count analysed frames: with stride 2, index i is source frame 2i.
+    """
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise FileNotFoundError(f"cannot open video: {path}")
     if start:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, start)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, start * stride)
     idx = start
     try:
         while end is None or idx < end:
             ok, frame = cap.read()
             if not ok:
                 break
+            for _ in range(stride - 1):  # skip the in-between frames without decoding them fully
+                cap.grab()
             if frame.shape[1] != WORK_W or frame.shape[0] != WORK_H:
                 frame = cv2.resize(frame, (WORK_W, WORK_H), interpolation=cv2.INTER_AREA)
             yield idx, frame

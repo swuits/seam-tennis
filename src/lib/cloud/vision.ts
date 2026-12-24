@@ -8,9 +8,10 @@ import { replacePoints } from '@/domain/matchOps';
 import { replay } from '@/domain/scoring';
 import { Match } from '@/domain/types';
 import { newId } from '@/lib/id';
-import { backupVideo } from './videoCloud';
+import { chunkPath } from '@/domain/video';
+import { backupVideo, chunkCount, localSize, MAX_UPLOAD_BYTES, remoteBase, streamSegment, userId } from './videoCloud';
 import { VisionResult, WorkerHeartbeat } from '@/domain/vision';
-import { useAppStore, VisionEntry } from '@/store/useAppStore';
+import { StreamProgress, useAppStore, VisionEntry } from '@/store/useAppStore';
 import { requireSupabase } from '../supabase';
 
 const jobShape = z.object({
@@ -44,20 +45,37 @@ export function rallyWindows(match: Match): [number, number][] | null {
 
 const setEntry = (matchId: string, patch: Partial<VisionEntry>): void => useAppStore.getState().setVision(matchId, patch);
 
-export async function requestVision(match: Match): Promise<void> {
+/**
+ * Queue the analysis. `stream` lists videos that will be sent in chunks *after* the job is
+ * queued (the worker reads them as they arrive); everything else must already be uploaded.
+ */
+export async function requestVision(match: Match, stream: Record<string, StreamProgress> = {}): Promise<void> {
   const sb = requireSupabase();
   const { data } = await sb.auth.getUser();
   if (!data.user) throw new Error('Sign in to analyse video.');
   if (match.video.length === 0) throw new Error('This match has no video.');
-  if (match.video.some((v) => !v.remotePath)) throw new Error('Back up the video first, then analyse it.');
-  const segments = match.video.map((v) => ({ path: v.remotePath, offset: v.offset, duration: v.duration ?? null }));
+  if (match.video.some((v) => !v.remotePath && !stream[v.index])) throw new Error('Back up the video first, then analyse it.');
+  const segments = match.video.map((v) => {
+    const s = stream[v.index];
+    if (!s) return { path: v.remotePath, offset: v.offset, duration: v.duration ?? null };
+    // Chunks are deleted by the worker once received ("ephemeral"): the video itself stays on the phone.
+    return { path: s.base, parts: Array.from({ length: s.total }, (_, k) => chunkPath(s.base, k)), ephemeral: true, offset: v.offset, duration: v.duration ?? null };
+  });
   const { data: job, error } = await sb
     .from('vision_jobs')
     .insert({ match_id: match.id, segments, windows: rallyWindows(match) })
     .select('id,status,progress,message,result_path')
     .single();
   if (error || !job) throw new Error(`Could not queue the analysis: ${error?.message ?? 'unknown error'}`);
-  setEntry(match.id, { jobId: job.id, status: 'queued', progress: 0, message: 'Waiting for the Seam Vision worker', result: undefined });
+  const streaming = Object.keys(stream).length > 0;
+  setEntry(match.id, {
+    jobId: job.id,
+    status: streaming ? 'uploading' : 'queued',
+    progress: 0,
+    message: streaming ? 'Uploading video' : 'Waiting for the Seam Vision worker',
+    result: undefined,
+    stream: streaming ? stream : undefined,
+  });
 }
 
 async function downloadResult(path: string): Promise<VisionResult> {
@@ -84,7 +102,7 @@ export async function refreshVision(matchId: string): Promise<VisionEntry | unde
     const result = await downloadResult(j.result_path);
     ballCache.set(matchId, result.ball);
     const { ball: _heavy, ...light } = result;
-    setEntry(matchId, { status: 'done', progress: 1, message: j.message ?? undefined, resultPath: j.result_path, result: { ...light, ball: [] } });
+    setEntry(matchId, { status: 'done', progress: 1, message: j.message ?? undefined, resultPath: j.result_path, result: { ...light, ball: [] }, stream: undefined });
     applyAutoScoreIfUnscored(matchId);
   } else {
     setEntry(matchId, { status: j.status, progress: j.progress, message: j.message ?? undefined });
@@ -134,9 +152,48 @@ export function applyAutoScoreIfUnscored(matchId: string): number {
   return proposal.points.length;
 }
 
-/** Back up the video if needed, then queue the analysis — progress is reported on the entry. */
+/** Matches with an upload or analysis start in progress in this session. */
 const inFlight = new Set<string>();
 
+const uploadMessage = (stream: Record<string, StreamProgress>): { message: string; progress: number } => {
+  const all = Object.values(stream);
+  const done = all.reduce((n, s) => n + s.done, 0);
+  const total = all.reduce((n, s) => n + s.total, 0);
+  return { message: `Uploading video (${Math.round((done / Math.max(1, total)) * 100)}%) · keep Seam open`, progress: total ? done / total : 0 };
+};
+
+async function jobEnded(jobId: string): Promise<boolean> {
+  const { data } = await requireSupabase().from('vision_jobs').select('id,status,progress,message,result_path').eq('id', jobId).maybeSingle();
+  const job = jobShape.safeParse(data);
+  return !job.success || job.data.status === 'done' || job.data.status === 'error';
+}
+
+/** Send (or resume sending) every chunked video for a queued job, then hand over to polling. */
+async function runStreams(matchId: string): Promise<void> {
+  const entry = useAppStore.getState().vision[matchId];
+  const match = useAppStore.getState().matches[matchId];
+  if (!entry?.jobId || !entry.stream || !match) return;
+  const jobId = entry.jobId;
+  for (const [index, s] of Object.entries(entry.stream)) {
+    const seg = match.video.find((v) => String(v.index) === index);
+    if (!seg) throw new Error('A video part of this match is missing.');
+    await streamSegment({
+      ownerId: matchId,
+      seg,
+      base: s.base,
+      from: s.done,
+      onChunk: (done, total) => {
+        const next = { ...(useAppStore.getState().vision[matchId]?.stream ?? {}), [index]: { ...s, done, total } };
+        setEntry(matchId, { stream: next, ...uploadMessage(next) });
+      },
+      onWaiting: () => setEntry(matchId, { message: 'Uploading · waiting for your Mac to catch up' }),
+      isCancelled: () => jobEnded(jobId),
+    });
+  }
+  setEntry(matchId, { status: 'queued', message: 'Upload finished · analysing on your Mac' });
+}
+
+/** Back up the video if needed, then queue the analysis — progress is reported on the entry. */
 export async function analyseMatch(matchId: string): Promise<void> {
   const current = (): Match | undefined => useAppStore.getState().matches[matchId];
   const m = current();
@@ -145,18 +202,54 @@ export async function analyseMatch(matchId: string): Promise<void> {
   // pass can never both start an analysis (which would make the worker do it twice).
   if (inFlight.has(matchId)) return;
   inFlight.add(matchId);
-  const pending = m.video.filter((v) => !v.remotePath).length;
-  setEntry(matchId, { status: 'uploading', progress: 0, message: pending ? `Uploading video (0 of ${pending})` : 'Starting analysis', jobId: undefined, result: undefined });
+  const pending = m.video.filter((v) => !v.remotePath);
+  setEntry(matchId, { status: 'uploading', progress: 0, message: pending.length ? 'Preparing the upload' : 'Starting analysis', jobId: undefined, result: undefined, stream: undefined });
   try {
-    if (pending) {
-      await backupVideo('match', matchId, m.video, (done, total) =>
+    // Videos over the 50 MB file limit (imports, old long recordings) are streamed in chunks
+    // after the job is queued; the rest are backed up as normal first.
+    const sizes = await Promise.all(pending.map((v) => localSize(v, matchId)));
+    const big = pending.filter((_, i) => (sizes[i] ?? 0) > MAX_UPLOAD_BYTES);
+    const small = pending.filter((v) => !big.includes(v));
+    if (small.length) {
+      await backupVideo('match', matchId, small, (done, total) =>
         setEntry(matchId, { progress: done / total, message: `Uploading video (${done} of ${total})` }),
       );
     }
-    await requestVision(current() as Match);
+    const stream: Record<string, StreamProgress> = {};
+    if (big.length) {
+      const uid = await userId();
+      for (const v of big) stream[v.index] = { base: remoteBase(uid, matchId, v), done: 0, total: await chunkCount(v, matchId) };
+    }
+    await requestVision(current() as Match, stream);
+    if (big.length) await runStreams(matchId);
   } catch (e) {
     setEntry(matchId, { status: 'error', message: e instanceof Error ? e.message : 'Could not start the analysis.' });
     throw e;
+  } finally {
+    inFlight.delete(matchId);
+  }
+}
+
+/**
+ * An upload that stopped because the app was closed: chunked uploads continue from the last
+ * chunk sent; anything else starts over (already-uploaded parts are skipped).
+ */
+export async function resumeUpload(matchId: string): Promise<void> {
+  const entry = useAppStore.getState().vision[matchId];
+  if (!entry || entry.status !== 'uploading' || inFlight.has(matchId)) return;
+  if (!entry.jobId || !entry.stream) {
+    setEntry(matchId, { status: 'idle', progress: 0, message: undefined });
+    return;
+  }
+  inFlight.add(matchId);
+  try {
+    if (await jobEnded(entry.jobId)) {
+      setEntry(matchId, { status: 'error', message: 'The upload was interrupted for too long. Analyse it again.', stream: undefined });
+      return;
+    }
+    await runStreams(matchId);
+  } catch (e) {
+    setEntry(matchId, { status: 'error', message: e instanceof Error ? e.message : 'The upload failed.' });
   } finally {
     inFlight.delete(matchId);
   }
@@ -182,9 +275,12 @@ export async function visionBackgroundPass(): Promise<void> {
     const s = useAppStore.getState();
     for (const [id, entry] of Object.entries(s.vision)) {
       if (entry.status === 'queued' || entry.status === 'running') await refreshVision(id).catch(() => undefined);
+      // Long uploads run in the background of this pass (not awaited), so polling keeps going.
+      if (entry.status === 'uploading' && !inFlight.has(id)) void resumeUpload(id);
     }
-    const next = Object.values(s.matches).find((m) => shouldAutoAnalyse(m, s.vision[m.id], s.settings.autoAnalyse));
-    if (next) await analyseMatch(next.id).catch(() => undefined); // one at a time; errors are shown on the match
+    const fresh = useAppStore.getState();
+    const next = Object.values(fresh.matches).find((m) => shouldAutoAnalyse(m, fresh.vision[m.id], fresh.settings.autoAnalyse));
+    if (next && !inFlight.has(next.id)) void analyseMatch(next.id).catch(() => undefined); // errors are shown on the match
   } finally {
     autoRunning = false;
   }

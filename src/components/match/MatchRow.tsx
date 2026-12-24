@@ -43,7 +43,7 @@ export function MatchRow({ match, compact }: { match: Match; compact?: boolean }
           compact || match.points.length < 4 ? undefined : (
             <View style={styles.stub} importantForAccessibility="no-hide-descendants">
               <Barcode points={match.points} width={Math.max(80, stubWidth)} height={22} />
-              <Text style={[styles.stubText, { color: t.color.textMuted, fontFamily: t.fonts.bodyMedium }]} numberOfLines={1}>
+              <Text style={[styles.stubText, { color: t.color.textMuted, ...t.fonts.bodyMedium }]} numberOfLines={1}>
                 {match.points.length} pts{match.video.length ? '  ·  ● video' : ''}
               </Text>
             </View>
@@ -55,14 +55,14 @@ export function MatchRow({ match, compact }: { match: Match; compact?: boolean }
             {meta}
           </Text>
           <View style={[styles.chip, { backgroundColor: chip.bg, borderColor: chip.border }]}>
-            <Text style={[styles.chipText, { color: chip.fg, fontFamily: t.fonts.bodyBold }]}>{result}</Text>
+            <Text style={[styles.chipText, { color: chip.fg, ...t.fonts.bodyBold }]}>{result}</Text>
           </View>
         </View>
         <View style={styles.main}>
-          <Text style={[t.type.serifTitle, { flex: 1 }]} numberOfLines={1}>
+          <Text style={[t.type.cardTitle, { flex: 1 }]} numberOfLines={1}>
             vs {match.opponentName}
           </Text>
-          <Text style={[styles.score, { color: t.color.text, fontFamily: t.fonts.displayMedium }]}>{line}</Text>
+          <Text style={[styles.score, { color: t.color.text, ...t.fonts.displayMedium }]}>{line}</Text>
         </View>
         {match.conditions ? (
           <Text style={[t.type.small, { marginTop: 2, fontSize: 13 }]} numberOfLines={1}>

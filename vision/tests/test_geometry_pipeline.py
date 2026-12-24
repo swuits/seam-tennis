@@ -205,3 +205,138 @@ def test_progress_update_failure_is_not_fatal(monkeypatch):
             raise ConnectionError("offline")
 
     worker._update(Down(), "job", progress=0.5)  # must not raise
+
+
+def test_frame_stride_keeps_30fps_and_halves_60fps():
+    from seam_vision.engine import frame_stride
+
+    assert frame_stride(25.0) == 1
+    assert frame_stride(29.97) == 1
+    assert frame_stride(59.94) == 2
+    assert frame_stride(120.0) == 4
+
+
+class _FakeStorage:
+    """Stands in for supabase.storage: a dict of path → bytes, recording deletions."""
+
+    def __init__(self, files):
+        self.files = dict(files)
+        self.removed = []
+        self.downloads = 0
+
+    def from_(self, _name):
+        return self
+
+    def download(self, path):
+        self.downloads += 1
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        return self.files[path]
+
+    def remove(self, paths):
+        self.removed += paths
+        for p in paths:
+            self.files.pop(p, None)
+
+
+def _client(files):
+    class Client:
+        storage = _FakeStorage(files)
+
+    return Client()
+
+
+CHUNKS = ["u/m/seg-0.mp4.part-000", "u/m/seg-0.mp4.part-001"]
+
+
+def test_download_segment_concatenates_chunks_in_order(tmp_path):
+    from seam_vision.worker import download_segment
+
+    sb = _client({CHUNKS[0]: b"abc", CHUNKS[1]: b"def"})
+    out = tmp_path / "seg-0.mp4"
+    download_segment(sb, CHUNKS, out, cache=tmp_path / "cache")
+    assert out.read_bytes() == b"abcdef"
+    assert sb.storage.removed == []  # backed-up recordings stay in the cloud
+
+
+def test_ephemeral_chunks_are_deleted_once_safe_and_a_restart_resumes(tmp_path):
+    from seam_vision.worker import download_segment
+
+    sb = _client({CHUNKS[0]: b"abc", CHUNKS[1]: b"def"})
+    out = tmp_path / "seg-0.mp4"
+    download_segment(sb, CHUNKS, out, ephemeral=True, cache=tmp_path / "cache")
+    assert sb.storage.removed == CHUNKS and sb.storage.files == {}
+    # Restarted worker: the cloud copies are gone, but the received pieces are on disk.
+    out.unlink()
+    download_segment(sb, CHUNKS, out, ephemeral=True, cache=tmp_path / "cache")
+    assert out.read_bytes() == b"abcdef"
+
+
+def test_waits_for_a_chunk_that_is_still_uploading(tmp_path, monkeypatch):
+    from seam_vision import worker
+
+    sb = _client({CHUNKS[0]: b"abc"})
+    naps = []
+
+    def nap(sec):
+        naps.append(sec)
+        sb.storage.files[CHUNKS[1]] = b"def"  # the phone finishes uploading while we wait
+
+    monkeypatch.setattr(worker, "_nap", nap)
+    waits = []
+    out = tmp_path / "seg-0.mp4"
+    worker.download_segment(sb, CHUNKS, out, cache=tmp_path / "c", on_chunk=lambda k, waiting: waits.append((k, waiting)), wait_sec=60)
+    assert out.read_bytes() == b"abcdef" and naps and (1, True) in waits
+
+
+def test_gives_up_on_an_upload_that_never_finishes(tmp_path, monkeypatch):
+    from seam_vision import worker
+
+    monkeypatch.setattr(worker, "_nap", lambda sec: None)
+    with pytest.raises(TimeoutError):
+        worker.download_segment(_client({}), CHUNKS, tmp_path / "x.mp4", cache=tmp_path / "c", wait_sec=10)
+
+
+def test_chunk_paths_must_stay_in_the_owners_folder():
+    from seam_vision.worker import _valid_path
+
+    assert _valid_path("u1/m1/seg-0.mp4.part-003", "u1")
+    assert not _valid_path("u2/m1/seg-0.mp4.part-003", "u1")
+    assert not _valid_path("u1/m1/../x/seg-0", "u1")
+
+
+def _cam(dx: float = 0.0, scale: float = 20.0) -> np.ndarray:
+    """A pixel→metres homography for a camera whose court sits at offset dx (pixels)."""
+    m_to_img = np.array([[scale, 0, 640 + dx], [0, scale, 360], [0, 0, 1.0]])
+    return np.linalg.inv(m_to_img)
+
+
+def test_court_corners_round_trip():
+    from seam_vision.pipeline import court_corners_px
+
+    c = court_corners_px(_cam())
+    assert np.allclose(c[0], [640 - 5.485 * 20, 360 - 11.885 * 20])
+
+
+def test_main_view_keeps_the_usual_camera_and_drops_cutaways():
+    from seam_vision.pipeline import main_view_samples
+
+    main = [{"t": float(t), "img_to_m": _cam(dx=np.random.uniform(-5, 5))} for t in range(40)]
+    cutaways = [{"t": 100.0 + t, "img_to_m": _cam(dx=300 + 40 * t, scale=8)} for t in range(5)]
+    kept = main_view_samples(main + cutaways)
+    assert [s["t"] for s in kept] == [s["t"] for s in main]
+
+
+def test_a_phone_bumped_mid_match_keeps_both_positions():
+    from seam_vision.pipeline import main_view_samples
+
+    before = [{"t": float(t), "img_to_m": _cam(0)} for t in range(30)]
+    after = [{"t": 30.0 + t, "img_to_m": _cam(120)} for t in range(30)]
+    assert len(main_view_samples(before + after)) == 60
+
+
+def test_view_spans_merge_close_sightings_and_drop_glimpses():
+    from seam_vision.pipeline import view_spans
+
+    samples = [{"t": t} for t in [0, 1, 2, 3, 10, 20, 21, 22, 23, 24]]
+    assert view_spans(samples, duration=30.0) == [(0.0, 3.5), (19.5, 24.5)]

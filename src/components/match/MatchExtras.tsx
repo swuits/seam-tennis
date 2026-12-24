@@ -56,7 +56,7 @@ function Line({ label, r }: { label: string; r: Ratio }) {
     <View style={styles.line} accessible accessibilityLabel={`${label}: ${r.made} of ${r.total}`}>
       <Text style={[t.type.body, { flex: 1 }]}>{label}</Text>
       <Text style={[t.type.bodyStrong, { fontVariant: ['tabular-nums'] }]}>
-        {formatPct(r)} <Text style={{ color: t.color.textMuted, fontFamily: t.fonts.body }}>({r.made}/{r.total})</Text>
+        {formatPct(r)} <Text style={{ color: t.color.textMuted, ...t.fonts.body }}>({r.made}/{r.total})</Text>
       </Text>
     </View>
   );

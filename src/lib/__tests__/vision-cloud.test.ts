@@ -17,10 +17,28 @@ jest.mock('@/lib/supabase', () => ({
 }));
 
 const mockBackup = jest.fn();
-jest.mock('@/lib/cloud/videoCloud', () => ({ backupVideo: (...a: unknown[]) => mockBackup(...a) }));
+const mockStream = jest.fn(async (o: { from: number; onChunk: (d: number, t: number) => void }) => {
+  for (let k = o.from; k < 5; k++) o.onChunk(k + 1, 5);
+  return 5;
+});
+const MB = 1048576;
+jest.mock('@/lib/cloud/videoCloud', () => ({
+  backupVideo: (...a: unknown[]) => mockBackup(...a),
+  MAX_UPLOAD_BYTES: 50 * 1048576,
+  localSize: async (seg: { uri: string }) => (seg.uri.includes('huge') ? 200 * 1048576 : 5 * 1048576),
+  chunkCount: async () => 5,
+  remoteBase: (uid: string, owner: string, seg: { index: number }) => `${uid}/${owner}/seg-${seg.index}.mp4`,
+  streamSegment: (o: never) => mockStream(o),
+  userId: async () => 'u1',
+}));
 
 // eslint-disable-next-line import/first
-import { analyseMatch, applyAutoScoreIfUnscored, loadBallTrack, rallyWindows, refreshVision, requestVision, shouldAutoAnalyse, visionBackgroundPass } from '@/lib/cloud/vision';
+import { analyseMatch, applyAutoScoreIfUnscored, loadBallTrack, rallyWindows, refreshVision, requestVision, resumeUpload, shouldAutoAnalyse, visionBackgroundPass } from '@/lib/cloud/vision';
+
+/** Let fire-and-forget work started by the background pass finish. */
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+};
 
 const match = (extra: Partial<Match> = {}): Match => ({
   id: 'm1',
@@ -172,6 +190,7 @@ describe('automatic analysis and scoring', () => {
     mockSelectJob.mockResolvedValue({ data: { id: 'j2', status: 'running', progress: 0.5, message: 'Tracking', result_path: null }, error: null });
     mockInsert.mockResolvedValue({ data: { id: 'j1' }, error: null });
     await visionBackgroundPass();
+    await flush();
     expect(useAppStore.getState().vision.m2).toMatchObject({ status: 'running', progress: 0.5 });
     expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', jobId: 'j1' });
   });
@@ -184,5 +203,73 @@ describe('no double analysis', () => {
     await Promise.all([analyseMatch('m1'), analyseMatch('m1'), visionBackgroundPass()]);
     expect(mockInsert).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', jobId: 'only' });
+  });
+});
+
+describe('long videos (imports) are streamed in chunks', () => {
+  const seed = (m: Match) => useAppStore.getState().applyRemote({ matches: [m] });
+  const huge = () => match({ video: [{ index: 0, uri: 'file://huge.mp4', offset: 0, duration: 4960 }] });
+
+  test('queues the job first with every chunk listed, then streams, then waits for the worker', async () => {
+    seed(huge());
+    mockInsert.mockResolvedValue({ data: { id: 'big' }, error: null });
+    await analyseMatch('m1');
+    expect(mockBackup).not.toHaveBeenCalled(); // too big for a normal backup
+    const row = mockInsert.mock.calls[0][0] as { segments: { path: string; parts: string[]; ephemeral: boolean }[] };
+    expect(row.segments[0]).toMatchObject({ path: 'u1/m1/seg-0.mp4', ephemeral: true });
+    expect(row.segments[0].parts).toEqual(['u1/m1/seg-0.mp4.part-000', 'u1/m1/seg-0.mp4.part-001', 'u1/m1/seg-0.mp4.part-002', 'u1/m1/seg-0.mp4.part-003', 'u1/m1/seg-0.mp4.part-004']);
+    expect(mockStream).toHaveBeenCalledWith(expect.objectContaining({ from: 0, base: 'u1/m1/seg-0.mp4' }));
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', jobId: 'big', stream: { 0: { done: 5, total: 5 } } });
+  });
+
+  test('progress is saved after every chunk so a closed app resumes where it stopped', async () => {
+    seed(huge());
+    useAppStore.getState().setVision('m1', { jobId: 'big', status: 'uploading', stream: { 0: { base: 'u1/m1/seg-0.mp4', done: 3, total: 5 } } });
+    mockSelectJob.mockResolvedValue({ data: { id: 'big', status: 'running', progress: 0, message: 'Waiting for the upload', result_path: null }, error: null });
+    await resumeUpload('m1');
+    expect(mockStream).toHaveBeenCalledWith(expect.objectContaining({ from: 3 }));
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'queued', stream: { 0: { done: 5 } } });
+  });
+
+  test('a job that already gave up is not resumed', async () => {
+    seed(huge());
+    useAppStore.getState().setVision('m1', { jobId: 'big', status: 'uploading', stream: { 0: { base: 'b', done: 1, total: 5 } } });
+    mockSelectJob.mockResolvedValue({ data: { id: 'big', status: 'error', progress: 0, message: 'timeout', result_path: null }, error: null });
+    await resumeUpload('m1');
+    expect(mockStream).not.toHaveBeenCalled();
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'error' });
+  });
+
+  test('an interrupted normal backup starts over (uploaded parts are skipped by backupVideo)', async () => {
+    seed(match());
+    useAppStore.getState().setVision('m1', { status: 'uploading' });
+    await resumeUpload('m1');
+    expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'idle' });
+  });
+
+  test('the background pass picks an interrupted upload back up', async () => {
+    seed(huge());
+    useAppStore.getState().setSettings({ autoAnalyse: false });
+    useAppStore.getState().setVision('m1', { jobId: 'big', status: 'uploading', stream: { 0: { base: 'u1/m1/seg-0.mp4', done: 4, total: 5 } } });
+    mockSelectJob.mockResolvedValue({ data: { id: 'big', status: 'queued', progress: 0, message: null, result_path: null }, error: null });
+    await visionBackgroundPass();
+    await flush();
+    expect(mockStream).toHaveBeenCalledWith(expect.objectContaining({ from: 4 }));
+    expect(useAppStore.getState().vision.m1.status).toBe('queued');
+  });
+
+  test('sizes are read per segment: small ones back up, big ones stream', async () => {
+    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }, { index: 1, uri: 'file://huge', offset: 60, duration: 4000 }] }));
+    mockBackup.mockImplementation(async (_k: string, id: string, segs: { index: number }[]) => {
+      segs.forEach((g) => useAppStore.getState().addMatchSegment(id, { index: g.index, uri: 'file://a', offset: 0, duration: 60, remotePath: 'u1/m1/seg-0.mp4' }));
+      return segs.length;
+    });
+    mockInsert.mockResolvedValue({ data: { id: 'mix' }, error: null });
+    await analyseMatch('m1');
+    expect((mockBackup.mock.calls[0][2] as unknown[]).length).toBe(1);
+    const row = mockInsert.mock.calls[0][0] as { segments: { path: string; parts?: string[] }[] };
+    expect(row.segments[0]).toEqual({ path: 'u1/m1/seg-0.mp4', offset: 0, duration: 60 });
+    expect(row.segments[1].parts).toHaveLength(5);
+    expect(MB).toBe(1048576);
   });
 });

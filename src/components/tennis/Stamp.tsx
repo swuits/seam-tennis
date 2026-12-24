@@ -43,13 +43,13 @@ export function Stamp({ id, count, earned = true }: { id: StampId; count?: numbe
         <Rect x={8} y={8} width={W - 16} height={H - 16} fill="none" stroke={fg} strokeOpacity={0.35} strokeWidth={1} />
       </Svg>
       <View style={styles.inner}>
-        <Text style={[styles.mark, { color: fg, fontFamily: t.fonts.display, fontSize: info.mark.length > 5 ? 14 : info.mark.length > 4 ? 17 : 20 }]} numberOfLines={1}>
+        <Text style={[styles.mark, { color: fg, ...t.fonts.display, fontSize: info.mark.length > 5 ? 14 : info.mark.length > 4 ? 17 : 20 }]} numberOfLines={1}>
           {info.mark}
         </Text>
-        <Text style={[styles.name, { color: fg, fontFamily: t.fonts.serifItalic }]} numberOfLines={2}>
+        <Text style={[styles.name, { color: fg, ...t.fonts.quote }]} numberOfLines={2}>
           {info.name}
         </Text>
-        {count && count > 1 ? <Text style={[styles.count, { color: fg, fontFamily: t.fonts.bodyBold }]}>×{count}</Text> : null}
+        {count && count > 1 ? <Text style={[styles.count, { color: fg, ...t.fonts.bodyBold }]}>×{count}</Text> : null}
       </View>
     </View>
   );

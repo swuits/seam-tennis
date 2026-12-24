@@ -86,3 +86,22 @@ export async function deleteOwner(ownerId: string): Promise<void> {
 export function localFileFor(seg: VideoSegment, ownerId?: string): File | null {
   return findLocal(seg, ownerId);
 }
+
+/** Size in bytes of a segment's local file, or null when it isn't on this device. */
+export async function segmentByteSize(seg: VideoSegment, ownerId?: string): Promise<number | null> {
+  const f = findLocal(seg, ownerId);
+  return f && typeof f.size === 'number' ? f.size : null;
+}
+
+/** Bytes [start, end) of a segment's local file, for chunked uploads. */
+export async function readSegmentRange(seg: VideoSegment, ownerId: string | undefined, start: number, end: number): Promise<Uint8Array> {
+  const f = findLocal(seg, ownerId);
+  if (!f) throw new Error(`Video part ${seg.index + 1} isn't on this device any more.`);
+  const handle = f.open();
+  try {
+    handle.offset = start;
+    return await handle.readBytes(end - start);
+  } finally {
+    handle.close();
+  }
+}

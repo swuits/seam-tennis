@@ -6,6 +6,7 @@ const mockStorage = {
   createSignedUploadUrl: jest.fn(async () => ({ data: { signedUrl: 'https://up/seg', token: 'tok' }, error: null })),
   createSignedUrl: jest.fn(async (p: string) => ({ data: { signedUrl: `https://signed/${p}` } })),
   uploadToSignedUrl: mockUpload,
+  list: jest.fn(async (..._a: unknown[]) => ({ data: [] as unknown[], error: null })),
 };
 const mockAuth = {
   getUser: jest.fn(async () => ({ data: { user: { id: 'user-1' } } })),
@@ -21,12 +22,14 @@ jest.mock('@/lib/sync', () => ({ syncNow: jest.fn(async () => ({ pushed: 1, pull
 jest.mock('@/lib/video/videoStore', () => ({
   localFileFor: (seg: { uri: string }) => (seg.uri === 'missing' ? null : { uri: seg.uri, size: seg.uri.includes('huge') ? 63 * 1048576 : 5 * 1048576 }),
   readSegmentBlob: async () => null,
+  segmentByteSize: async (seg: { uri: string }) => (seg.uri === 'missing' ? null : 100 * 1048576),
+  readSegmentRange: async (_seg: unknown, _o: unknown, start: number, end: number) => new Uint8Array(Math.min(8, end - start)).fill(start % 251),
 }));
 const mockExpoFetch = jest.fn(async (..._args: unknown[]) => ({ ok: true, status: 200 }));
 jest.mock('expo/fetch', () => ({ fetch: (...a: unknown[]) => mockExpoFetch(...a) }));
 
 // eslint-disable-next-line import/first
-import { backupVideo, createShareLink, findPointsInVideo, signedUrl, tooLargeMessage } from '@/lib/cloud/videoCloud';
+import { backupVideo, chunkCount, createShareLink, findPointsInVideo, signedUrl, streamSegment, tooLargeMessage } from '@/lib/cloud/videoCloud';
 
 const seedMatch = (extra: Partial<Match> = {}): Match => {
   const m = useAppStore.getState().createMatch({ myName: 'Me', opponentName: 'Alex', format: DEFAULT_FORMAT });
@@ -124,5 +127,49 @@ describe('upload size limit', () => {
     mockExpoFetch.mockResolvedValueOnce({ ok: false, status: 400, text: async () => '{"statusCode":"413","error":"Payload too large"}' } as never);
     await expect(backupVideo('match', m.id, [{ index: 2, uri: 'file:///a.mov', offset: 0 }])).rejects.toThrow('Video part 3');
     expect(tooLargeMessage(0, 52 * 1048576)).toContain('52 MB');
+  });
+});
+
+describe('streamSegment (videos over 50 MB)', () => {
+  const seg = { index: 0, uri: 'file:///huge.mp4', offset: 0, duration: 4000 };
+
+  test('sends every chunk in order, labelled as video, and reports progress', async () => {
+    const progress = jest.fn();
+    const total = await streamSegment({ ownerId: 'm1', seg, base: 'user-1/m1/seg-0.mp4', from: 0, onChunk: progress });
+    expect(total).toBe(3); // 100 MB in 45 MB chunks
+    expect(mockStorage.createSignedUploadUrl.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      'user-1/m1/seg-0.mp4.part-000',
+      'user-1/m1/seg-0.mp4.part-001',
+      'user-1/m1/seg-0.mp4.part-002',
+    ]);
+    expect((mockExpoFetch.mock.calls[0][1] as { headers: Record<string, string> }).headers['content-type']).toBe('video/mp4');
+    expect(progress).toHaveBeenLastCalledWith(3, 3);
+    expect(await chunkCount(seg, 'm1')).toBe(3);
+  });
+
+  test('resumes from a given chunk', async () => {
+    await streamSegment({ ownerId: 'm1', seg, base: 'b/m/seg-0.mp4', from: 2, onChunk: jest.fn() });
+    expect(mockStorage.createSignedUploadUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('pauses while the worker is behind, and stops if the job has ended', async () => {
+    jest.useFakeTimers();
+    mockStorage.list.mockResolvedValue({ data: new Array(6).fill({}), error: null });
+    const waiting = jest.fn();
+    let cancelled = false;
+    const run = streamSegment({ ownerId: 'm1', seg, base: 'b/m/seg-0.mp4', from: 0, onChunk: jest.fn(), onWaiting: waiting, isCancelled: async () => cancelled });
+    const settled = run.catch((e: Error) => e);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(waiting).toHaveBeenCalled();
+    expect(mockStorage.createSignedUploadUrl).not.toHaveBeenCalled();
+    cancelled = true;
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await settled).toEqual(expect.objectContaining({ message: expect.stringContaining('stopped') }));
+    jest.useRealTimers();
+    mockStorage.list.mockResolvedValue({ data: [], error: null });
+  });
+
+  test('a missing video is a clear error', async () => {
+    await expect(streamSegment({ ownerId: 'm1', seg: { ...seg, uri: 'missing' }, base: 'b', from: 0, onChunk: jest.fn() })).rejects.toThrow("isn't on this device");
   });
 });

@@ -1,26 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Chip, Field, Segmented, ToggleRow } from '@/components/ui/Controls';
+import { FormatPicker, SurfacePicker } from '@/components/match/MatchSetup';
 import { Screen, Section } from '@/components/ui/Screen';
 import { recorderCapabilities } from '@/components/recorder/Recorder';
 import { Em } from '@/components/ui/Type';
-import { Surface, SURFACES } from '@/domain/lore';
-import { DEFAULT_FORMAT, FinalSetRule, MatchFormat, Side } from '@/domain/types';
+import { Surface } from '@/domain/lore';
+import { buildFormat, Preset, PRESETS } from '@/domain/formatPresets';
+import { FinalSetRule, Side } from '@/domain/types';
 import { logConditions } from '@/lib/weather';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
-
-type Preset = 'standard' | 'matchTb' | 'oneSet' | 'short' | 'bestOf5';
-
-const PRESETS: Record<Preset, { label: string; format: MatchFormat }> = {
-  standard: { label: 'Best of 3', format: DEFAULT_FORMAT },
-  matchTb: { label: '2 sets + match TB', format: { ...DEFAULT_FORMAT, finalSet: 'matchTiebreak' } },
-  oneSet: { label: 'One set', format: { ...DEFAULT_FORMAT, bestOf: 1 } },
-  short: { label: 'Short sets (4)', format: { ...DEFAULT_FORMAT, gamesPerSet: 4, finalSet: 'matchTiebreak' } },
-  bestOf5: { label: 'Best of 5', format: { ...DEFAULT_FORMAT, bestOf: 5 } },
-};
 
 export default function NewMatch() {
   const t = useTheme();
@@ -48,8 +40,7 @@ export default function NewMatch() {
       setError('Who are you playing? Add a name so you can track head to head.');
       return;
     }
-    const base = PRESETS[preset].format;
-    const format: MatchFormat = { ...base, noAd, finalSet: base.finalSet === 'matchTiebreak' ? 'matchTiebreak' : finalSet };
+    const format = buildFormat(preset, noAd, finalSet);
     if (myName.trim() && myName.trim() !== settings.myName) setSettings({ myName: myName.trim() });
     const match = createMatch({ myName: myName || 'Me', opponentName: opponent, format, firstServer, location: location || undefined, surface });
     logConditions(match.id);
@@ -90,51 +81,11 @@ export default function NewMatch() {
       ) : null}
 
       <Section title="Surface">
-        <View accessibilityRole="radiogroup" accessibilityLabel="Court surface" style={styles.surfaces}>
-          {(['hard', 'clay', 'grass', 'indoor'] as Surface[]).map((k) => {
-            const on = surface === k;
-            return (
-              <Pressable
-                key={k}
-                testID={`surface-${k}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                aria-checked={on}
-                accessibilityLabel={`${SURFACES[k].label}. ${SURFACES[k].note}`}
-                onPress={() => setSurface(on ? undefined : k)}
-                style={[styles.surface, { minHeight: t.minTouch + 28, borderColor: on ? t.color.text : t.color.hairline, backgroundColor: t.color.surface, borderWidth: on ? 2 : 1 }]}
-              >
-                <View style={[styles.swatch, { backgroundColor: SURFACES[k].color }]}>
-                  <View style={styles.swatchLine} />
-                </View>
-                <Text style={[t.type.bodyStrong, { fontSize: 14 }]}>{SURFACES[k].label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        {surface ? <Text style={[t.type.small, { marginTop: 8, fontFamily: t.fonts.serifItalic, fontSize: 16 }]}>{SURFACES[surface].note}</Text> : null}
+        <SurfacePicker value={surface} onChange={setSurface} />
       </Section>
 
       <Section title="Format">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          {(Object.keys(PRESETS) as Preset[]).map((p) => (
-            <Chip key={p} label={PRESETS[p].label} selected={preset === p} onPress={() => setPreset(p)} />
-          ))}
-        </View>
-        <ToggleRow label="No-ad scoring" hint="Deciding point at deuce" value={noAd} onChange={setNoAd} />
-        {PRESETS[preset].format.finalSet !== 'matchTiebreak' ? (
-          <View style={{ marginTop: 14 }}>
-            <Segmented<FinalSetRule>
-              label="Deciding set"
-              value={finalSet}
-              onChange={setFinalSet}
-              options={[
-                { value: 'tiebreak', label: 'Tiebreak' },
-                { value: 'advantage', label: 'Advantage' },
-              ]}
-            />
-          </View>
-        ) : null}
+        <FormatPicker preset={preset} onPreset={setPreset} noAd={noAd} onNoAd={setNoAd} finalSet={finalSet} onFinalSet={setFinalSet} />
       </Section>
 
       <Section title="Who serves first?">
@@ -180,10 +131,3 @@ export default function NewMatch() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  surfaces: { flexDirection: 'row', gap: 8 },
-  surface: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
-  swatch: { width: 34, height: 22, borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  swatchLine: { width: 2, height: '100%', backgroundColor: 'rgba(255,255,255,0.85)' },
-});

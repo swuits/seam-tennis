@@ -8,10 +8,9 @@
  */
 import { HStack, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import { font, foregroundStyle, monospacedDigit, padding } from '@expo/ui/swift-ui/modifiers';
-import type { LiveActivity, LiveActivityFactory } from 'expo-widgets';
-import type { LiveScoreController, LiveScoreProps } from './scoreActivity.types';
+import type { LiveScoreProps } from './scoreActivity.types';
 
-function LiveScoreLayout(p: LiveScoreProps) {
+export function LiveScoreLayout(p: LiveScoreProps) {
   'widget';
   const row = (name: string, serving: boolean) => (
     <HStack spacing={6}>
@@ -60,46 +59,3 @@ function LiveScoreLayout(p: LiveScoreProps) {
   };
 }
 
-let factory: LiveActivityFactory<LiveScoreProps> | null | undefined;
-let current: LiveActivity<LiveScoreProps> | null = null;
-
-function getFactory(): LiveActivityFactory<LiveScoreProps> | null {
-  if (factory !== undefined) return factory;
-  try {
-    // Lazy so Expo Go (which lacks the native module) never crashes at import time.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { createLiveActivity } = require('expo-widgets') as typeof import('expo-widgets');
-    factory = createLiveActivity<LiveScoreProps>('LiveScore', LiveScoreLayout);
-  } catch {
-    factory = null;
-  }
-  return factory;
-}
-
-const quietly = (fn: () => unknown) => {
-  try {
-    const r = fn();
-    if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => undefined);
-  } catch {
-    // Live Activities unavailable: scoring is unaffected.
-  }
-};
-
-export const liveScore: LiveScoreController = {
-  start(props, matchId) {
-    const f = getFactory();
-    if (!f) return;
-    quietly(() => {
-      current = f.getInstances()[0] ?? f.start(props, `seam://match/${matchId}/live`);
-      return current.update(props);
-    });
-  },
-  update(props) {
-    if (current) quietly(() => current?.update(props));
-  },
-  end(final) {
-    const live = current;
-    current = null;
-    if (live) quietly(() => live.end('default', final));
-  },
-};

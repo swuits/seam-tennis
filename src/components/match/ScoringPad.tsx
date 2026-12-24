@@ -69,13 +69,13 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
           ]}
         >
           <View style={[styles.dot, { backgroundColor: mine ? t.color.me : t.color.opp }]} />
-          <Text style={{ color: fg, fontFamily: t.fonts.display, fontSize: 21 * Math.min(t.touchScale, 1.25), letterSpacing: -0.3 }} numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={{ color: fg, ...t.fonts.display, fontSize: 21 * Math.min(t.touchScale, 1.25), letterSpacing: -0.3 }} numberOfLines={1} adjustsFontSizeToFit>
             {label}
           </Text>
           {serving ? (
             <View style={styles.serveRow}>
               <View style={[styles.ball, { backgroundColor: t.color.ball, borderColor: mine ? 'transparent' : t.color.text }]} />
-              <Text style={{ color: fg, fontFamily: t.fonts.bodyMedium, fontSize: 12, opacity: 0.8 }}>serving</Text>
+              <Text style={{ color: fg, ...t.fonts.bodyMedium, fontSize: 12, opacity: 0.8 }}>serving</Text>
             </View>
           ) : null}
         </PressableScale>
@@ -96,7 +96,7 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
         { minHeight: Math.max(40, t.minTouch - 8), backgroundColor: selected ? t.color.selected : t.color.surface, borderColor: selected ? t.color.selected : t.color.border },
       ]}
     >
-      <Text style={{ fontFamily: t.fonts.bodyBold, fontSize: 13, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
+      <Text style={{ ...t.fonts.bodyBold, fontSize: 13, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
     </Pressable>
   );
 
@@ -124,7 +124,7 @@ export function ScoringPad({ names, server, disabled, detailed, onPoint, onUndo,
         onPress={onUndo}
         style={[styles.undo, { minHeight: t.minTouch, opacity: canUndo ? 1 : 0.4 }]}
       >
-        <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.textMuted, fontSize: 14 }}>↶  Undo last point</Text>
+        <Text style={{ ...t.fonts.bodyBold, color: t.color.textMuted, fontSize: 14 }}>↶  Undo last point</Text>
       </Pressable>
     </View>
   );

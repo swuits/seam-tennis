@@ -141,3 +141,33 @@ export function formatClock(sec: number): string {
   const ss = String(s % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
+
+/* ------------------------------------------------------------------ Streaming long videos */
+
+/**
+ * Storage accepts at most 50 MB per file, so a long video (an imported match, or an old
+ * recording made before 1-minute parts) is uploaded as raw byte chunks that the worker joins
+ * back together. 45 MB leaves headroom under the limit.
+ */
+export const CHUNK_BYTES = 45 * 1024 * 1024;
+/**
+ * The phone never gets more than this many chunks ahead of the worker, which deletes each one
+ * once it has it. Keeps a 2-hour match inside a few hundred MB of cloud storage.
+ */
+export const MAX_CHUNKS_AHEAD = 6;
+
+export interface ByteRange {
+  start: number;
+  /** Exclusive. */
+  end: number;
+}
+
+export function chunkRanges(size: number, chunk: number = CHUNK_BYTES): ByteRange[] {
+  if (!(size > 0) || !(chunk > 0)) return [];
+  const out: ByteRange[] = [];
+  for (let start = 0; start < size; start += chunk) out.push({ start, end: Math.min(size, start + chunk) });
+  return out;
+}
+
+/** Storage name of chunk `k` of a video stored at `base` (e.g. "uid/match/seg-0.mp4.part-003"). */
+export const chunkPath = (base: string, k: number): string => `${base}.part-${String(k).padStart(3, '0')}`;

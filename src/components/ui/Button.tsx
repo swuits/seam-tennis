@@ -84,7 +84,7 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
         ) : (
           <View style={styles.row}>
             {icon}
-            <Text style={{ color: c.fg, fontFamily: t.fonts.bodyBold, fontSize: size === 'lg' ? 17 : size === 'sm' ? 14 : 16, letterSpacing: -0.1 }}>{label}</Text>
+            <Text style={{ color: c.fg, ...t.fonts.bodyBold, fontSize: size === 'lg' ? 17 : size === 'sm' ? 14 : 16, letterSpacing: -0.1 }}>{label}</Text>
           </View>
         )}
       </Animated.View>

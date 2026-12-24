@@ -43,7 +43,7 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
   const row = (side: Side) => (
     <View style={styles.row} key={side}>
       <View style={[styles.serveDot, { backgroundColor: server === side && !state.winner ? t.color.ball : 'transparent' }]} />
-      <Text numberOfLines={1} style={[styles.name, { color: fg, fontFamily: t.fonts.bodyBold, fontSize: compact ? 14 : 17, letterSpacing: -0.2 }]}>
+      <Text numberOfLines={1} style={[styles.name, { color: fg, ...t.fonts.bodyBold, fontSize: compact ? 14 : 17, letterSpacing: -0.2 }]}>
         {names[side]}
         {state.winner === side ? '  ✓' : ''}
       </Text>
@@ -52,14 +52,14 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
         const won = s.winner === side;
         return (
           <View key={i} style={[styles.cell, { opacity: s.winner && !won ? 0.45 : 1, backgroundColor: tileBg, minWidth: compact ? 24 : 34, borderRadius: compact ? 5 : 7 }]}>
-            <RollingText value={String(value)} height={lineH} style={{ color: fg, fontFamily: t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
+            <RollingText value={String(value)} height={lineH} style={{ color: fg, ...t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
             {hinge}
           </View>
         );
       })}
       {!state.winner ? (
         <View style={[styles.game, { backgroundColor: t.color.ball, minWidth: compact ? 40 : 60, borderRadius: compact ? 6 : 9 }]}>
-          <RollingText value={game[side]} height={lineH} style={{ color: t.color.onBall, fontFamily: t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
+          <RollingText value={game[side]} height={lineH} style={{ color: t.color.onBall, ...t.fonts.display, fontSize: size, textAlign: 'center', fontVariant: ['tabular-nums'] }} />
           {hinge}
         </View>
       ) : null}
@@ -86,7 +86,7 @@ export function Scoreboard({ state, format, names, compact, overlay }: Props) {
           <View style={[styles.divider, { backgroundColor: fg, opacity: 0.12 }]} />
           {row('opp')}
           {(game.call && !state.winner) || state.inTiebreak ? (
-            <Text style={[styles.call, { color: t.color.ball, fontFamily: t.fonts.bodyBold }]}>{(state.inTiebreak ? 'Tiebreak' : game.call).toUpperCase()}</Text>
+            <Text style={[styles.call, { color: t.color.ball, ...t.fonts.bodyBold }]}>{(state.inTiebreak ? 'Tiebreak' : game.call).toUpperCase()}</Text>
           ) : null}
         </View>
       </Flash>

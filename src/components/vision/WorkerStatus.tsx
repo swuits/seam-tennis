@@ -42,11 +42,11 @@ export function WorkerStatus({ showHelp = true }: { showHelp?: boolean }) {
     <View accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={`Seam Vision: ${label}`}>
       <View style={[styles.pill, { backgroundColor: t.color.surfaceAlt }]}>
         <PulseDot color={color} active={online && state.busy} size={9} />
-        <Text style={[t.type.small, { color: t.color.text, fontFamily: t.fonts.bodyMedium }]}>{label}</Text>
+        <Text style={[t.type.small, { color: t.color.text, ...t.fonts.bodyMedium }]}>{label}</Text>
       </View>
       {!online && showHelp ? (
         <Text style={[t.type.small, { marginTop: 6 }]}>
-          Start it on your Mac: <Text style={{ fontFamily: t.fonts.bodyBold, color: t.color.text }}>cd seam-tennis-app/vision && .venv/bin/python -m seam_vision worker</Text>. Jobs you queue now will wait for it.
+          Start it on your Mac: <Text style={{ ...t.fonts.bodyBold, color: t.color.text }}>cd seam-tennis-app/vision && .venv/bin/python -m seam_vision worker</Text>. Jobs you queue now will wait for it.
         </Text>
       ) : null}
     </View>

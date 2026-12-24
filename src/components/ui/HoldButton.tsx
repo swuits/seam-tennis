@@ -65,11 +65,11 @@ export function HoldButton({ label, a11yLabel, onConfirm, holdMs = 900, tone = '
       }}
       style={[styles.base, { minHeight: t.minTouch, borderColor: fillColor, backgroundColor: t.color.surface }, style]}
     >
-      <Text style={[styles.label, { color: fg, fontFamily: t.fonts.bodyBold }]}>{label}</Text>
+      <Text style={[styles.label, { color: fg, ...t.fonts.bodyBold }]}>{label}</Text>
       <Animated.View pointerEvents="none" style={[styles.fill, { backgroundColor: fillColor }, bar]}>
         <View style={styles.fillInner} />
       </Animated.View>
-      <Animated.Text pointerEvents="none" style={[styles.label, styles.over, { color: onFill, fontFamily: t.fonts.bodyBold }, overlayText]}>
+      <Animated.Text pointerEvents="none" style={[styles.label, styles.over, { color: onFill, ...t.fonts.bodyBold }, overlayText]}>
         Keep holding…
       </Animated.Text>
     </Pressable>

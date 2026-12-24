@@ -47,6 +47,8 @@ export interface VisionResult {
   /** Racket shots with the hitter's end (audio strikes minus bounce sounds). */
   shots?: { t: number; side: 'near' | 'far' | null }[];
   players: VisionPlayers[];
+  /** When the main court camera was on ([start, end] seconds). Absent in older results. */
+  views?: [number, number][];
   segments?: { width: number; height: number; offset: number }[];
   stats: { processingSec?: number; ballVisiblePct?: number };
 }

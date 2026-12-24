@@ -12,7 +12,7 @@ import { buzz, speak } from '@/lib/feedback';
 import { useVoiceCommands } from '@/lib/useVoiceCommands';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
-import { serifLine } from '@/theme/tokens';
+import { displayLine } from '@/theme/tokens';
 
 export default function PracticeSessionScreen() {
   const t = useTheme();
@@ -104,7 +104,7 @@ export default function PracticeSessionScreen() {
               onPress={() => setActiveId(d.id)}
               style={[styles.tab, { minHeight: t.minTouch, backgroundColor: on ? t.color.primary : t.color.surface }]}
             >
-              <Text style={{ fontFamily: t.fonts.bodyBold, color: on ? t.color.onPrimary : t.color.text, fontSize: 13 }} numberOfLines={1}>
+              <Text style={{ ...t.fonts.bodyBold, color: on ? t.color.onPrimary : t.color.text, fontSize: 13 }} numberOfLines={1}>
                 {d.name}
               </Text>
               <Text style={{ color: on ? t.color.onPrimary : t.color.textMuted, fontSize: 12 }}>
@@ -121,7 +121,7 @@ export default function PracticeSessionScreen() {
           <Text
             accessibilityLiveRegion="polite"
             accessibilityLabel={`${summary.made} of ${summary.total}${summary.rate !== null ? `, ${Math.round(summary.rate * 100)} percent` : ''}`}
-            style={{ fontFamily: t.fonts.serif, fontSize: 84, lineHeight: serifLine(84), letterSpacing: -2, color: t.color.text, fontVariant: ['tabular-nums'] }}
+            style={{ ...t.fonts.title, fontSize: 84, lineHeight: displayLine(84), letterSpacing: -2, color: t.color.text, fontVariant: ['tabular-nums'] }}
           >
             {summary.rate !== null ? `${Math.round(summary.rate * 100)}%` : '—'}
           </Text>
@@ -137,10 +137,10 @@ export default function PracticeSessionScreen() {
         <>
           <View style={[styles.row, { marginTop: 16 }]}>
             <Pressable accessibilityRole="button" accessibilityLabel="Make" onPress={() => attempt(true)} style={[styles.big, { height: big, backgroundColor: t.color.me }]}>
-              <Text style={{ fontFamily: t.fonts.display, fontSize: 28, color: t.color.onMe }}>Make</Text>
+              <Text style={{ ...t.fonts.display, fontSize: 28, color: t.color.onMe }}>Make</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Miss" onPress={() => attempt(false)} style={[styles.big, { height: big, backgroundColor: t.color.opp }]}>
-              <Text style={{ fontFamily: t.fonts.display, fontSize: 28, color: t.color.onOpp }}>Miss</Text>
+              <Text style={{ ...t.fonts.display, fontSize: 28, color: t.color.onOpp }}>Miss</Text>
             </Pressable>
           </View>
           <Button label="↶ Undo" variant="ghost" onPress={() => useAppStore.getState().undoAttempt(session.id, active.id)} />

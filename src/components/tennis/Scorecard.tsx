@@ -25,7 +25,7 @@ export function zigzag(width: number, tooth = 10, depth = 6): string {
 export function Scorecard({ title, subtitle, lines, footer, width = 320 }: { title: string; subtitle?: string; lines: ScorecardLine[]; footer?: ReactNode; width?: number }) {
   const t = useTheme();
   const paper = t.isDark ? '#1C1F23' : '#FFFFFF';
-  const mono = { fontFamily: t.fonts.bodyMedium, fontVariant: ['tabular-nums'] as const, color: t.color.text };
+  const mono = { ...t.fonts.bodyMedium, fontVariant: ['tabular-nums'] as const, color: t.color.text };
   return (
     <View
       accessible
@@ -44,7 +44,7 @@ export function Scorecard({ title, subtitle, lines, footer, width = 320 }: { tit
           >
             <Text style={[mono, { fontSize: 13 }]}>{l.label}</Text>
             <View style={[styles.leader, { borderColor: t.color.hairline }]} />
-            <Text style={[mono, { fontSize: 13, fontFamily: t.fonts.bodyBold }]}>{l.value}</Text>
+            <Text style={[mono, { fontSize: 13, ...t.fonts.bodyBold }]}>{l.value}</Text>
           </Animated.View>
         ))}
         <View style={[styles.rule, { borderColor: t.color.hairline }]} />

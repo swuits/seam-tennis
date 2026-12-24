@@ -117,6 +117,8 @@ export interface Match {
   clockStartMs?: number;
   /** Weather on court when the match started (Open-Meteo), if location was allowed. */
   conditions?: Conditions;
+  /** "imported": a recording added after the fact and scored by Seam Vision. */
+  source?: 'imported';
 }
 
 export interface Conditions {
