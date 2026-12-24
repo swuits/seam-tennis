@@ -47,10 +47,10 @@ export interface PressureSplit {
 }
 
 /** Compare pressure points with what the same player's ordinary points predict. */
-export function clutchFrom(split: PressureSplit): { clutchIndex: number | null; verdict: ClutchVerdict } {
+export function clutchFrom(split: PressureSplit): { clutchIndex: number | null; verdict: ClutchVerdict; z: number } {
   const groups = [split.serve, split.receive].filter((g) => g.pressure.total > 0);
   const n = groups.reduce((sum, g) => sum + g.pressure.total, 0);
-  if (n < MIN_PRESSURE) return { clutchIndex: null, verdict: 'tooFew' };
+  if (n < MIN_PRESSURE) return { clutchIndex: null, verdict: 'tooFew', z: 0 };
   let expected = 0;
   let variance = 0;
   let won = 0;
@@ -63,9 +63,9 @@ export function clutchFrom(split: PressureSplit): { clutchIndex: number | null; 
     variance += p * (1 - p) * (pressure.total + pressure.total ** 2 / (other.total + 2));
   });
   const clutchIndex = Math.round(((won - expected) / n) * 100);
-  if (Math.abs(clutchIndex) < STEADY_WITHIN) return { clutchIndex, verdict: 'steady' };
   const z = (won - expected) / Math.sqrt(variance);
-  return { clutchIndex, verdict: z >= Z95 ? 'rises' : z <= -Z95 ? 'fades' : 'unclear' };
+  if (Math.abs(clutchIndex) < STEADY_WITHIN) return { clutchIndex, verdict: 'steady', z };
+  return { clutchIndex, verdict: z >= Z95 ? 'rises' : z <= -Z95 ? 'fades' : 'unclear', z };
 }
 
 const r = (): Ratio => ({ made: 0, total: 0 });
@@ -108,7 +108,8 @@ export function computeClutch(match: Pick<Match, 'format' | 'firstServer' | 'poi
     if (pressure) s = { ...s, pressurePoints: add(s.pressurePoints, won) };
     if (i > 0 && match.points[contexts[i - 1].index].winner !== side) s = { ...s, bounceBack: add(s.bounceBack, won) };
   });
-  return { ...s, split, ...clutchFrom(split) };
+  const { clutchIndex, verdict } = clutchFrom(split);
+  return { ...s, split, clutchIndex, verdict };
 }
 
 /** The same question over many matches, where there are enough big points to answer it. */
@@ -118,7 +119,8 @@ export function careerClutch(all: readonly ClutchStats[]): { pressurePoints: Rat
     serve: { pressure: total((c) => c.split.serve.pressure), other: total((c) => c.split.serve.other) },
     receive: { pressure: total((c) => c.split.receive.pressure), other: total((c) => c.split.receive.other) },
   };
-  return { pressurePoints: total((c) => c.pressurePoints), ...clutchFrom(split) };
+  const { clutchIndex, verdict } = clutchFrom(split);
+  return { pressurePoints: total((c) => c.pressurePoints), clutchIndex, verdict };
 }
 
 export function describeClutch(index: number | null, verdict: ClutchVerdict): string {
