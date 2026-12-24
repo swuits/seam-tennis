@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { RecordedPart, RecordingLoop } from '@/domain/capture/recordingLoop';
 import { freeIndex, noteIndex, registerRecording } from '@/lib/video/activeRecordings';
+import { onInterruption } from '@/lib/video/cameraControl';
 import { recoverRecordings } from '@/lib/video/recovery';
 import { beginSegment } from '@/lib/video/videoStore';
 import { RecorderProps } from './types';
@@ -20,6 +21,7 @@ export interface CapturedPart {
   /** Epoch ms of the first frame, when the camera reports it. */
   firstFrameAt?: number;
   durationSec?: number;
+  fps?: number;
 }
 
 export interface PartRecorder {
@@ -33,6 +35,8 @@ type Options = Pick<RecorderProps, 'ownerId' | 'active' | 'clockStartMs' | 'next
   /** The camera is open and allowed. */
   ready: boolean;
   camera: PartRecorder;
+  /** False while video can't be saved because the phone is full. */
+  hasRoom: boolean;
 };
 
 /** Browsers keep recording in a hidden tab; phones take the camera away. */
@@ -75,7 +79,7 @@ export function useRecordingLoop(options: Options): boolean {
 
     const created = new RecordingLoop<CapturedPart>(
       {
-        canRecord: () => Date.now() >= usableFrom,
+        canRecord: () => Date.now() >= usableFrom && latest.current.hasRoom,
         record: async (index) => {
           const startedAt = Date.now();
           noteIndex(ownerId, index);
@@ -86,7 +90,7 @@ export function useRecordingLoop(options: Options): boolean {
         save: async ({ index, data, startedAt, endedAt }: RecordedPart<CapturedPart>) => {
           const uri = await camera.store(index, data);
           const from = data.firstFrameAt ?? startedAt;
-          latest.current.onSegment({ index, uri, offset: offsetOf(from), duration: data.durationSec ?? (endedAt - from) / 1000 });
+          latest.current.onSegment({ index, uri, offset: offsetOf(from), duration: data.durationSec ?? (endedAt - from) / 1000, ...(data.fps ? { fps: data.fps } : {}) });
         },
       },
       freeIndex(ownerId, latest.current.nextSegmentIndex),
@@ -108,8 +112,12 @@ export function useRecordingLoop(options: Options): boolean {
       }
     });
 
+    // A call or another app gave the camera back: carry on straight away.
+    const offInterruption = onInterruption((interrupted) => !interrupted && created.wake());
+
     return () => {
       sub.remove();
+      offInterruption();
       clearTimeout(restart);
       loop.current = null;
       replaced = true;

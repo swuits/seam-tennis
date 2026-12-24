@@ -3,17 +3,27 @@
  * over to a new segment every two minutes. The same mic stream feeds the live
  * ball-strike listener that powers automatic point detection.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SEGMENT_SECONDS } from '@/domain/video';
+import { GreyImage } from '@/domain/capture/court';
+import { hasRoomForVideo, healthNotice } from '@/domain/capture/health';
+import { CapturePlan, CaptureQuality, planCapture, QUALITY } from '@/domain/capture/quality';
+import { FRAMING_WIDTH } from '@/lib/video/cameraControl';
 import { listenForStrikes } from '@/lib/video/liveAudio.web';
+import { usePhoneState } from '@/lib/video/usePhoneState';
 import { recordingLock } from '@/lib/video/recovery';
 import { finalizeSegment, saveChunk } from '@/lib/video/videoStore.web';
+import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
+import { FramingBadge } from './FramingBadge';
 import { RecorderCapabilities, RecorderProps } from './types';
+import { useFraming } from './useFraming';
 import { PartRecorder, useRecordingLoop } from './useRecordingLoop';
 
-export const recorderCapabilities: RecorderCapabilities = { liveDetection: true, video: true };
+/** Browsers don't offer more than 60 fps from a camera in practice. */
+const WEB_QUALITIES: CaptureQuality[] = ['saver', 'standard', 'sharp'];
+
+export const recorderCapabilities: RecorderCapabilities = { liveDetection: true, video: true, qualities: () => WEB_QUALITIES };
 
 const MIME_CANDIDATES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 
@@ -26,20 +36,21 @@ const CHUNK_MS = 1000;
 const REOPEN_MS = 1500;
 
 /** One MediaRecorder per part. Chunks are written to disk every second as they arrive. */
-function mediaRecorderCamera(stream: MediaStream, ownerId: string, onWriteError: (message: string) => void): PartRecorder {
+function mediaRecorderCamera(stream: MediaStream, ownerId: string, plan: CapturePlan, onWriteError: (message: string) => void): PartRecorder {
   const mimeType = pickMime();
   let recorder: MediaRecorder | null = null;
+  const fps = stream.getVideoTracks()[0]?.getSettings().frameRate;
   return {
     record: (index) =>
       new Promise((resolve, reject) => {
-        const rec = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 2_500_000 } : undefined);
+        const rec = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: plan.bitrate } : undefined);
         const writes: Promise<void>[] = [];
         let roll: ReturnType<typeof setTimeout>;
         let firstFrameAt: number | undefined;
         recorder = rec;
         rec.onstart = () => {
           firstFrameAt = Date.now();
-          roll = setTimeout(() => rec.state === 'recording' && rec.stop(), SEGMENT_SECONDS * 1000);
+          roll = setTimeout(() => rec.state === 'recording' && rec.stop(), plan.partSeconds * 1000);
         };
         rec.ondataavailable = (ev) => {
           if (ev.data.size === 0) return;
@@ -52,7 +63,7 @@ function mediaRecorderCamera(stream: MediaStream, ownerId: string, onWriteError:
           clearTimeout(roll);
           const endedAt = Date.now();
           const durationSec = firstFrameAt ? (endedAt - firstFrameAt) / 1000 : undefined;
-          Promise.all(writes).then(() => resolve(writes.length ? { uri: mimeType || 'video/webm', firstFrameAt, durationSec } : null), reject);
+          Promise.all(writes).then(() => resolve(writes.length ? { uri: mimeType || 'video/webm', firstFrameAt, durationSec, ...(fps ? { fps: Math.round(fps) } : {}) } : null), reject);
         };
         rec.start(CHUNK_MS);
       }),
@@ -63,14 +74,35 @@ function mediaRecorderCamera(stream: MediaStream, ownerId: string, onWriteError:
   };
 }
 
+/** The current camera picture, small and grey, for the framing check. */
+function greyFrame(video: HTMLVideoElement | null): GreyImage | null {
+  if (!video?.videoWidth) return null;
+  const width = Math.min(FRAMING_WIDTH, video.videoWidth);
+  const height = Math.round((width * video.videoHeight) / video.videoWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, width, height);
+  const rgba = ctx.getImageData(0, 0, width, height).data;
+  const data = new Uint8Array(width * height);
+  for (let i = 0; i < data.length; i++) data[i] = (rgba[i * 4] * 77 + rgba[i * 4 + 1] * 150 + rgba[i * 4 + 2] * 29) >> 8;
+  return { width, height, data };
+}
+
 const NO_CAMERA: PartRecorder = { record: async () => null, stop: () => undefined, store: async () => '' };
 
 export function Recorder(props: RecorderProps) {
-  const { ownerId, recordVideo, active, clockStartMs, onStrike, onLevel, onError, style } = props;
+  const { ownerId, recordVideo, active, clockStartMs, onStrike, onLevel, onError, onNotice, checkFraming, style } = props;
   const t = useTheme();
   const videoEl = useRef<HTMLVideoElement | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [problem, setProblem] = useState<string | null>(navigator.mediaDevices ? null : 'This browser cannot record. Try Chrome, Edge or Safari.');
+  const quality = useAppStore((s) => s.settings.captureQuality);
+  // The browser picks the closest size and frame rate it has, so ask for what was chosen.
+  const plan = useMemo(() => planCapture(quality, WEB_QUALITIES.map((q) => ({ ...QUALITY[q], maxFps: QUALITY[q].fps }))), [quality]);
+  const phone = usePhoneState();
   const [attempt, setAttempt] = useState(0);
   const cbs = useRef({ onStrike, onLevel, onError });
   useEffect(() => {
@@ -84,7 +116,7 @@ export function Recorder(props: RecorderProps) {
     let opened: MediaStream | null = null;
     navigator.mediaDevices
       ?.getUserMedia({
-        video: recordVideo ? { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+        video: recordVideo ? { facingMode: { ideal: 'environment' }, width: { ideal: plan.width }, height: { ideal: plan.height }, frameRate: { ideal: plan.fps } } : false,
         // Raw audio: echo cancellation and noise suppression smear the sharp strike transients.
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       })
@@ -113,7 +145,7 @@ export function Recorder(props: RecorderProps) {
       opened?.getTracks().forEach((tr) => tr.stop());
       setStream(null);
     };
-  }, [active, recordVideo, attempt]);
+  }, [active, recordVideo, attempt, plan]);
 
   useEffect(() => {
     if (videoEl.current && stream) videoEl.current.srcObject = stream;
@@ -135,10 +167,10 @@ export function Recorder(props: RecorderProps) {
     if (writeError) cbs.current.onError?.(writeError);
   }, [writeError]);
   const camera = useMemo(
-    () => (stream && typeof MediaRecorder !== 'undefined' ? mediaRecorderCamera(stream, ownerId, setWriteError) : null),
-    [stream, ownerId],
+    () => (stream && typeof MediaRecorder !== 'undefined' ? mediaRecorderCamera(stream, ownerId, plan, setWriteError) : null),
+    [stream, ownerId, plan],
   );
-  const checked = useRecordingLoop({ ...props, camera: camera ?? NO_CAMERA, ready: recordVideo && camera !== null });
+  const checked = useRecordingLoop({ ...props, camera: camera ?? NO_CAMERA, hasRoom: hasRoomForVideo(phone), ready: recordVideo && camera !== null });
 
   // Tell other tabs this match is being recorded, so they leave its unfinished video alone.
   useEffect(() => {
@@ -149,17 +181,29 @@ export function Recorder(props: RecorderProps) {
     return () => release();
   }, [recordVideo, checked, ownerId]);
 
+  const notice = useMemo(() => (recordVideo ? healthNotice(plan, phone) : null), [recordVideo, plan, phone]);
+  const noticeKey = notice ? `${notice.level}:${notice.text}` : '';
+  useEffect(() => {
+    onNotice?.(notice);
+    // Only when the words change, not on every battery reading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noticeKey]);
+
+  const look = useCallback(async () => greyFrame(videoEl.current), []);
+  const framing = useFraming({ enabled: Boolean(checkFraming) && active && stream !== null, mode: checkFraming ?? 'watch', look, canZoomOut: false });
+
   if (!recordVideo) {
     return problem ? <Text style={[t.type.small, { color: t.color.danger }]}>{problem}</Text> : null;
   }
 
   return (
-    <View style={[styles.box, { backgroundColor: '#000' }, style]} accessible accessibilityLabel={active ? 'Recording in progress' : 'Camera preview'}>
+    <View style={[styles.box, { backgroundColor: '#000' }, style]}>
       {problem ? (
         <Text style={[t.type.body, { color: '#fff', textAlign: 'center', padding: 16 }]}>{problem}</Text>
       ) : (
-        <video ref={videoEl} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <video ref={videoEl} aria-label={active ? 'Recording in progress' : 'Camera preview'} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
       )}
+      {framing.show && !problem ? <FramingBadge state={framing} /> : null}
     </View>
   );
 }

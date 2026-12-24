@@ -83,6 +83,8 @@ export interface VideoSegment {
   offset: number;
   /** Duration in seconds once known. */
   duration?: number;
+  /** Frames per second it was recorded at, when known. Over 60 can be played as slow motion. */
+  fps?: number;
   /** Storage path in Supabase once uploaded. */
   remotePath?: string;
 }

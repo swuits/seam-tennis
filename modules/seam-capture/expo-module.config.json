@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["SeamCaptureModule"],
+    "podspecPath": ["ios/SeamCapture.podspec"]
+  }
+}

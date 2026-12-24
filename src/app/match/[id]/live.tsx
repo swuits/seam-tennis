@@ -12,12 +12,15 @@ import { HoldButton } from '@/components/ui/HoldButton';
 import { PulseDot } from '@/components/ui/Motion';
 import { Em } from '@/components/ui/Type';
 import { LoopStatus } from '@/domain/capture/recordingLoop';
+import { HealthNotice, shouldDim } from '@/domain/capture/health';
 import { liveScoreProps } from '@/domain/liveScore';
 import { ballChangePoints, UMPIRE } from '@/domain/lore';
 import { currentServer } from '@/domain/scoring';
 import { buzz, speak } from '@/lib/feedback';
 import { liveScore } from '@/lib/live/scoreActivity';
 import { flushRecording } from '@/lib/video/activeRecordings';
+import { useDimWhenIdle } from '@/lib/video/useDimWhenIdle';
+import { usePhoneState } from '@/lib/video/usePhoneState';
 import { fadeIn, fadeOut } from '@/theme/motion';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
 import { useAppStore } from '@/store/useAppStore';
@@ -31,6 +34,8 @@ export default function LiveMatch() {
   const [error, setError] = useState<string | null>(null);
   const [capture, setCapture] = useState<LoopStatus>('idle');
   const [ending, setEnding] = useState(false);
+  const [notice, setNotice] = useState<HealthNotice | null>(null);
+  const wakeScreen = useDimWhenIdle(shouldDim(usePhoneState()) && recording);
   const live = useLiveMatch(id, recording);
   const { width, height } = useWindowDimensions();
   const landscape = width > height && width > 700;
@@ -47,6 +52,12 @@ export default function LiveMatch() {
       buzz('warning');
     }
   }, [newBalls, pointCount]);
+
+  // A dimmed screen must light up again when Seam asks who won the point.
+  const asking = live.pending !== null;
+  useEffect(() => {
+    if (asking) wakeScreen();
+  }, [asking, wakeScreen]);
 
   // Live score on the Lock Screen / Dynamic Island (iOS), kept in step with every point.
   const activityStarted = useRef(false);
@@ -115,6 +126,8 @@ export default function LiveMatch() {
       onStrike={live.onStrike}
       onLevel={live.setLevel}
       onError={setError}
+      onNotice={setNotice}
+      checkFraming={pointCount === 0 ? 'setup' : 'watch'}
       onStatus={(s) => {
         setCapture(s);
         if (s === 'recording') setError(null);
@@ -159,7 +172,7 @@ export default function LiveMatch() {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }} onTouchStart={wakeScreen}>
       <View style={styles.topBar}>
         <HoldButton label="Hold to end" a11yLabel="End match" testID="end-match" onConfirm={finish} style={styles.hold} />
         <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={capturing ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : statusText}>
@@ -182,6 +195,11 @@ export default function LiveMatch() {
       </View>
 
       {error ? <Text style={[t.type.small, { color: t.color.danger, paddingHorizontal: 16 }]}>{error}</Text> : null}
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={[t.type.small, { color: notice.level === 'warning' ? t.color.danger : t.color.textMuted, paddingHorizontal: 16 }]}>
+          {notice.text}
+        </Text>
+      ) : null}
       {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
       {live.secondServe ? <Text style={[t.type.label, { color: t.color.danger, paddingHorizontal: 16 }]}>Second serve</Text> : null}
       {newBalls || (pointCount === 0 && recording && !finished) ? (

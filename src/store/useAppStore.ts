@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import * as ops from '@/domain/matchOps';
 import { addAttempt, drillFromTemplate, DrillTemplate, undoAttempt } from '@/domain/practice';
+import { CaptureQuality } from '@/domain/capture/quality';
 import { DEFAULT_GOALS, Goals, Match, Opponent, PracticeSession, Point, VideoSegment, Comment } from '@/domain/types';
 import { newId } from '@/lib/id';
 import { VisionResult } from '@/domain/vision';
@@ -55,6 +56,8 @@ export interface Settings {
   /** Log weather and wind on court when a match starts (uses location once). */
   logWeather: boolean;
   onboarded: boolean;
+  /** Frame rate and size to record at. Steps down by itself when the phone can't keep up. */
+  captureQuality: CaptureQuality;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -71,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAnalyse: true,
   logWeather: true,
   onboarded: false,
+  captureQuality: 'standard',
 };
 
 interface AppState {
