@@ -75,8 +75,8 @@ export interface Opponent {
   updatedAt?: string;
 }
 
-/** Why a cloud copy exists: "keep" = you backed it up; "analysis" = only there for Seam Vision, may be cleaned up. */
-export type CloudCopy = 'keep' | 'analysis';
+/** Your choice about a cloud backup of the video: keep one, or don't. Unset: never asked. */
+export type CloudCopy = 'keep' | 'none';
 
 export interface VideoSegment {
   /** Index in the recording, 0-based. */

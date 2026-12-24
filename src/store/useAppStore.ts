@@ -118,6 +118,7 @@ export interface MediaTrash {
   ownerId: string;
   /** Don't delete this device's file before this time. */
   localAfter: string;
+  cloudDone?: boolean;
 }
 /** Deleted on another device: keep this device's video this long, in case it was a mistake. */
 export const REMOTE_DELETE_GRACE_MS = 30 * 86_400_000;

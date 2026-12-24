@@ -63,7 +63,7 @@ export function mergeMatch(local: Match, remote: Match): Match {
     comments: mergeNotes(remote.comments ?? [], local.comments ?? []),
     shareToken: token,
     revokedTokens: revoked.length ? revoked : undefined,
-    cloudCopy: win.cloudCopy === 'keep' || lose.cloudCopy === 'keep' ? 'keep' : (win.cloudCopy ?? lose.cloudCopy),
+    cloudCopy: win.cloudCopy ?? lose.cloudCopy,
     conditions: win.conditions ?? lose.conditions,
     clockStartMs: win.clockStartMs ?? lose.clockStartMs,
   };
@@ -76,7 +76,7 @@ export function mergeSession(local: PracticeSession, remote: PracticeSession): P
     video: mergeVideo(local.video ?? [], remote.video ?? []),
     notes: win.notes ?? lose.notes,
     endedAt: win.endedAt ?? lose.endedAt,
-    cloudCopy: win.cloudCopy === 'keep' || lose.cloudCopy === 'keep' ? 'keep' : (win.cloudCopy ?? lose.cloudCopy),
+    cloudCopy: win.cloudCopy ?? lose.cloudCopy,
   };
 }
 

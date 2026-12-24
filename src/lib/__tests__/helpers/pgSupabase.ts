@@ -75,6 +75,15 @@ export class TestDb {
     });
   }
 
+  /** A finished upload, as the storage service records it. */
+  async put(path: string, size: number): Promise<void> {
+    await this.pg.query(`insert into storage.objects (bucket_id, name, metadata) values ('videos', $1, $2) on conflict (bucket_id, name) do update set metadata = excluded.metadata`, [path, JSON.stringify({ size })]);
+  }
+
+  async files(): Promise<string[]> {
+    return (await this.pg.query<{ name: string }>('select name from storage.objects order by name')).rows.map((r) => r.name);
+  }
+
   client(uid: () => string | null, online: () => boolean = () => true) {
     const send = async (sql: string, params: unknown[], single = false): Promise<Reply> => {
       if (!online()) return { data: null, error: { message: 'Network request failed' } };
@@ -130,8 +139,43 @@ export class TestDb {
       return q;
     };
 
+    // Storage: rows in storage.objects, so the real policies decide what is allowed.
+    const bucket = {
+      createSignedUploadUrl: async (path: string) => {
+        if (!online()) return { data: null, error: { message: 'Network request failed' } };
+        this.requests++;
+        try {
+          await this.pg.transaction(async (tx) => {
+            await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid() ?? '']);
+            await tx.exec('set local role authenticated');
+            await tx.query(`insert into storage.objects (bucket_id, name) values ('videos', $1) on conflict (bucket_id, name) do nothing`, [path]);
+            await tx.rollback();
+          });
+        } catch (e) {
+          return { data: null, error: { message: (e as Error).message } };
+        }
+        return { data: { signedUrl: `put:${path}`, token: path }, error: null };
+      },
+      list: async (folder: string) => {
+        if (!online()) return { data: null, error: { message: 'Network request failed' } };
+        const rows = await this.as(uid(), `select name, metadata from storage.objects where name like $1 || '/%' order by name`, [folder]);
+        const out = new Map<string, { name: string; metadata: unknown }>();
+        rows.forEach((r) => {
+          const [head, ...rest] = String(r.name).slice(folder.length + 1).split('/');
+          out.set(head, { name: head, metadata: rest.length ? null : r.metadata });
+        });
+        return { data: [...out.values()], error: null };
+      },
+      remove: async (paths: string[]) => {
+        if (!online()) return { data: null, error: { message: 'Network request failed' } };
+        return { data: await this.as(uid(), 'delete from storage.objects where name = any($1) returning name', [paths]), error: null };
+      },
+      createSignedUrl: async (p: string) => ({ data: { signedUrl: `get:${p}` } }),
+    };
+
     return {
       from,
+      storage: { from: () => bucket },
       rpc: async (fn: string, args: Record<string, unknown> = {}): Promise<Reply> => {
         const keys = Object.keys(args);
         const res = await send(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as out`, keys.map((k) => (args[k] !== null && typeof args[k] === 'object' ? JSON.stringify(args[k]) : args[k])), true);
@@ -140,6 +184,7 @@ export class TestDb {
       auth: {
         getSession: async () => ({ data: { session: uid() ? { user: { id: uid() }, access_token: 'jwt' } : null } }),
         getUser: async () => ({ data: { user: uid() ? { id: uid() } : null } }),
+        signOut: async () => ({ error: null }),
       },
     };
   }

@@ -14,6 +14,15 @@ export interface Device {
   /** Sync with this device's clock. */
   syncNow: () => Promise<import('@/lib/sync').SyncResult>;
   rpcReplyLost: boolean;
+  /** Video files on this device: "<owner>/<index>" → bytes. */
+  files: Map<string, number>;
+  /** Uploads sent, and how many more may finish before the app is "killed". */
+  uploads: string[];
+  uploadsLeft: number;
+  network: 'WIFI' | 'CELLULAR' | 'NONE';
+  cloud: typeof import('@/lib/cloud/videoCloud');
+  queue: typeof import('@/lib/cloud/uploads');
+  account: typeof import('@/lib/account');
 }
 
 export const settle = async (): Promise<void> => {
@@ -23,7 +32,7 @@ export const settle = async (): Promise<void> => {
 const RealDate = Date;
 
 export async function newDevice(db: TestDb, user: string | null, disk = new Map<string, string>()): Promise<Device> {
-  const d = { online: true, user, clockSkew: 0, disk, rpcReplyLost: false } as Device;
+  const d = { online: true, user, clockSkew: 0, disk, rpcReplyLost: false, files: new Map(), uploads: [], uploadsLeft: Infinity, network: 'WIFI' } as unknown as Device;
   d.on = (fn) => {
     const base = RealDate.now;
     if (d.clockSkew === 0) return fn();
@@ -76,8 +85,35 @@ export async function newDevice(db: TestDb, user: string | null, disk = new Map<
         },
       }),
     }));
+    const sizeOf = (seg: { index: number }, owner?: string) => d.files.get(`${owner}/${seg.index}`) ?? null;
+    jest.doMock('@/lib/video/videoStore', () => ({
+      segmentByteSize: async (seg: { index: number }, owner: string) => sizeOf(seg, owner),
+      deleteOwner: async (owner: string) => [...d.files.keys()].filter((k) => k.startsWith(`${owner}/`)).forEach((k) => d.files.delete(k)),
+      localFileFor: (seg: { index: number }, owner: string) => {
+        const size = sizeOf(seg, owner);
+        return size === null
+          ? null
+          : {
+              size,
+              createUploadTask: (url: string) => ({
+                uploadAsync: async () => {
+                  if (d.uploadsLeft <= 0) throw new Error('The network connection was lost.');
+                  d.uploadsLeft--;
+                  d.uploads.push(url.slice(4));
+                  await db.put(url.slice(4), size);
+                  return { status: 200, body: '', headers: {} };
+                },
+              }),
+            };
+      },
+    }));
+    jest.doMock('expo-network', () => ({ NetworkStateType: { CELLULAR: 'CELLULAR' }, getNetworkStateAsync: async () => ({ type: d.network, isConnected: d.network !== 'NONE' }) }));
     d.store = require('@/store/useAppStore').useAppStore;
     d.sync = require('@/lib/sync');
+    d.cloud = require('@/lib/cloud/videoCloud');
+    d.queue = require('@/lib/cloud/uploads');
+    d.account = require('@/lib/account');
+    void require('@/lib/network').uploadGate(); // loads this device's network mock now, not later from another registry
   });
   await settle();
   d.syncNow = () => d.on(() => d.sync.syncNow());
