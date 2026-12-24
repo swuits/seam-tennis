@@ -56,7 +56,30 @@ between nested contexts.
   short fade and a 10 pt rise. Lists that change in place (match filters, deleted points, a
   point's edit row) fade rows in and out while the rest glide to their new places. With Reduce
   Motion on, tabs switch instantly and pushes become a plain fade.
+- **The logo is a ball, so it moves like one.** The opening and the welcome are the only places with
+  showpiece motion, because you see them rarely. Everything used many times a match stays quick.
 - **Tennis, not "sports app".** The details are true to the game (below), never clip-art.
+
+## The opening and the welcome
+
+**Opening (`brand/Launch.tsx`, about 1.1 s).** The splash logo hops, makes one full turn, and
+bounces; a line shoots out from the impact and the screen's content comes in behind it. The ball
+flies to the header and becomes the logo there. The seam is a real curve on a sphere
+(`domain/ballGeometry.ts`), so any whole turn is exactly the flat logo and there is no cut at
+either end. The rules it follows:
+
+- It never blocks input: touches pass through it from the first frame.
+- It starts on the splash's own colour and eases to the app's theme, so there is no flash.
+- It is a 220 ms fade with Reduce Motion, when a match is in progress, and on a browser reload.
+
+**Welcome (`app/welcome.tsx`).** Shown once, to someone with no name, matches or sessions, and
+again from Settings. Four steps: hello, your name, where the phone goes, and one match point on
+the real scoreboard and buttons. The ball rolls along a baseline as the progress bar. It can be
+skipped, and it asks for no permissions; those wait until you start a match.
+
+The placement step is a true perspective view (`domain/courtView.ts`), not a drawing: raising the
+phone shows what a 70° camera 9 m behind the baseline would see. "Good" starts where the far
+baseline clears the top of the net, at about 2.5 m.
 
 ## Tokens (`src/theme/tokens.ts`)
 
@@ -70,7 +93,7 @@ between nested contexts.
 | `textFaint` | `#A3A7AE` | Decorative only (fails AA, so never readable text) |
 | `primary` | ink | Primary buttons, active tab pill |
 | `ball` | `#E1F53E` | The accent; always under ink text |
-| `ink` | `#123B2C` | The scoreboard (grass-court green) |
+| `ink` / `boardTile` | `#123B2C` / `#254B3D` | The scoreboard (grass-court green) / its number tiles |
 | `recording` | `#E8382A` | Live / REC only |
 | `courts.*` | clay `#C4622D`, grass `#3E7B3A`, hard `#2E5EAA`, indoor `#5A5F69` | Surfaces and stamps |
 
@@ -86,13 +109,16 @@ high-contrast (AAA) palettes redefine every token.
 | `Button` | `ui/Button.tsx` | Tactile: the face sinks 3 pt onto its lip on touch-down. Variants: primary (ink), secondary, ghost, danger, ball. |
 | `HoldButton` | `ui/HoldButton.tsx` | Hold to confirm (end match, delete). Screen readers confirm with the default action, because they can't hold. |
 | `Headline`, `Em`, `Eyebrow`, `Numeral` | `ui/Type.tsx` | Editorial type helpers. |
+| `Odometer` | `ui/Type.tsx` | A `Numeral` whose digits roll into place and roll on when the value changes. Read as one number. |
+| `FlipTile` | `ui/Motion.tsx` | A split-flap tile: the top half falls over the hinge with the new number on its back. |
+| `SeamBall` | `brand/SeamBall.tsx` | The logo as a ball that can turn in 3D, drawn on the UI thread. |
 | `Ring` | `ui/Ring.tsx` | Progress ring with a spring-in arc and a progressbar role. |
 | `ScrambleText` | `ui/Motion.tsx` | Characters flicker and lock left to right when a value changes; announces only the final value. |
 | `Ticket`, `Barcode` | `tennis/Ticket.tsx` | Match card with a perforated stub. **The barcode is the match**: one bar per point, tall for points you won. |
 | `Stamp` | `tennis/Stamp.tsx` | Perforated postage stamp for achievements, pressed slightly askew; unearned ones are a dashed outline. |
 | `Scorecard` | `tennis/Scorecard.tsx` | The umpire's scorecard, printed like a receipt with a torn edge; lines feed in. |
 | `Sparkline` | `tennis/Sparkline.tsx` | Rating history; the latest point is a ball. |
-| `Scoreboard` | `match/Scoreboard.tsx` | After the hand-turned green boards at grass-court events: every number on its own tile with a hinge line; the game score on a yellow tile. |
+| `Scoreboard` | `match/Scoreboard.tsx` | After the hand-turned green boards at grass-court events: every number on its own tile that flips over a hinge line; the game score on a yellow tile. Over video, numbers roll instead. |
 
 ## Tennis details (all in `src/domain/lore.ts`)
 
@@ -114,4 +140,6 @@ high-contrast (AAA) palettes redefine every token.
   after entrance animations settle.
 - Every new control has a role, a label and a state; decorative graphics (barcodes, sparklines)
   are hidden from screen readers and their meaning is in the parent's label.
+- The welcome is checked at every step. The phone-height view is a slider: arrow keys and
+  VoiceOver's swipe up/down move it, and its value is spoken in metres with the advice.
 - Reduce Motion turns springs into jumps and the scramble into an instant change.

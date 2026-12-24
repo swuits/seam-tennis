@@ -99,6 +99,16 @@ async function courtCamera(dir) {
   return y4m;
 }
 
+/** The fake camera sometimes takes a few seconds to deliver a picture that isn't black. */
+const cameraPicture = (page) =>
+  page.waitForFunction(() => {
+    const video = document.querySelector('video');
+    if (!video?.videoWidth) return false;
+    const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d');
+    c.drawImage(video, 0, 0, 8, 8);
+    return c.getImageData(4, 6, 1, 1).data[2] > 60;
+  }, null, { timeout: 15_000, polling: 200 });
+
 async function waitForServer() {
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw new Error(`serve exited; is port ${PORT} already in use?`);
@@ -141,7 +151,8 @@ try {
   ];
   for (const [name, path] of shots) {
     await page.goto(`http://localhost:${PORT}${path}`);
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(1900); // Entrances and rolling numbers have settled.
+    if (name === '06-live') await cameraPicture(page);
     await page.screenshot({ path: `${out}/${name}.png` });
     // React Native Web scrolls inside a container, not the page: scroll it and keep shooting.
     for (let k = 2; k <= 4; k++) {
@@ -156,7 +167,14 @@ try {
       await page.screenshot({ path: `${out}/${name}-${k}.png` });
     }
   }
-  console.log(`saved ${shots.length} screens to ${out}`);
+  await page.goto(`http://localhost:${PORT}/welcome`);
+  const steps = [['12-welcome'], ['13-welcome-name', 'welcome-start'], ['14-welcome-placement', 'welcome-named'], ['15-welcome-point', 'welcome-placed']];
+  for (const [name, button] of steps) {
+    if (button) await page.getByTestId(button).click();
+    await page.waitForTimeout(2300);
+    await page.screenshot({ path: `${out}/${name}.png` });
+  }
+  console.log(`saved ${shots.length + steps.length} screens to ${out}`);
 } finally {
   await browser?.close();
   server.kill();

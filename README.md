@@ -60,12 +60,15 @@ a ball is used on a court.
 - **One typeface, the system's own.** SF Pro on Apple devices, the platform's sans elsewhere.
   Weight and size set the hierarchy, and titles are two-tone, with the last words in grey
   ("Every point, kept."). There are no text fonts to download.
+- **An opening worth watching.** The logo hops, spins as a real 3D ball, bounces on a line and flies
+  into the header, in about a second and without ever blocking a tap. A four-step welcome then
+  shows where to put the phone and lets you win a match point.
 - **Calm motion.** Springs you can interrupt, native push and pop with swipe-back from anywhere on
   the screen, and quick cross-fades between tabs. Reduce Motion is respected throughout.
 - **Controls with weight.** Pill buttons sink when touched, ending a match takes a hold, and the
   floating tab bar shrinks as you scroll.
-- **True to tennis.** The scoreboard follows the hand-turned green boards at grass-court
-  tournaments, and each match card is a ticket whose barcode is the match itself: one bar per
+- **True to tennis.** The scoreboard flips its tiles like the hand-turned green boards at
+  grass-court tournaments, and each match card is a ticket whose barcode is the match itself: one bar per
   point, tall for the ones you won.
 
 Light, dark and high-contrast themes share the same tokens. See [docs/DESIGN.md](docs/DESIGN.md)
