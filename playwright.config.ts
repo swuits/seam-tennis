@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import { checkoutPort } from './scripts/checkout-port.mjs';
+
+const PORT = Number(process.env.E2E_PORT) || checkoutPort(__dirname);
 
 /**
  * E2E tests run against the production web export (npm run build:web).
@@ -10,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:4173',
+    baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
     channel: 'chromium',
     permissions: ['camera', 'microphone'],
@@ -24,8 +27,9 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: 'npx serve dist -l 4173 -s',
-        port: 4173,
-        reuseExistingServer: true,
+        command: `npx serve dist -l ${PORT} -s --no-port-switching`,
+        port: PORT,
+        // Never test a server we didn't start: it could be another checkout's build.
+        reuseExistingServer: false,
       },
 });
