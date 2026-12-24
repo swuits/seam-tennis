@@ -42,7 +42,7 @@ interface Props {
 const COLLAPSE_AT = 64;
 
 /**
- * Page scaffold with a collapsing title: the big serif title scrolls away with the content and
+ * Page scaffold with a collapsing title: the big title scrolls away with the content and
  * a compact, translucent header fades in with the same words (spatially continuous: the title
  * never teleports). Scroll direction also drives the floating tab bar.
  */

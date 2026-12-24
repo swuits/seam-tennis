@@ -5,13 +5,20 @@
  * Output: docs/screens/<label>/<screen>.png (390×844 @2x, iPhone-sized).
  */
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import ffmpeg from 'ffmpeg-static';
+import sharp from 'sharp';
+import { checkoutPort } from './checkout-port.mjs';
 
 const label = process.argv[2] ?? 'current';
 const dark = process.argv.includes('--dark');
-const PORT = 4175;
+// Light and dark can run side by side, next to this checkout's e2e server.
+const PORT = checkoutPort(process.cwd()) + (dark ? 2000 : 1000);
 const out = `docs/screens/${label}${dark ? '-dark' : ''}`;
 mkdirSync(out, { recursive: true });
 
@@ -47,13 +54,13 @@ function points(games, myBias) {
 const day = (d) => new Date(Date.now() - d * 86400000).toISOString();
 const FORMAT = { bestOf: 3, gamesPerSet: 6, noAd: false, tiebreakPoints: 7, finalSet: 'tiebreak', matchTiebreakPoints: 10 };
 const match = (id, opp, oppId, d, bias, n, status, extra = {}) => ({
-  id, kind: 'singles', myName: 'Austin', opponentId: oppId, opponentName: opp, format: FORMAT, firstServer: 'me',
+  id, kind: 'singles', myName: 'Sam', opponentId: oppId, opponentName: opp, format: FORMAT, firstServer: 'me',
   points: points(n, bias), status, createdAt: day(d), updatedAt: day(d), location: 'Court 3', surface: 'hard', conditions: { tempC: 18, windKmh: 14, windDeg: 225, code: 2, at: day(d) },
   video: [], comments: [], ...extra,
 });
 
 const state = {
-  settings: { myName: 'Austin', theme: dark ? 'dark' : 'light', onboarded: true },
+  settings: { myName: 'Sam', theme: dark ? 'dark' : 'light', onboarded: true },
   opponents: {
     o1: { id: 'o1', name: 'Carlos', createdAt: day(30) },
     o2: { id: 'o2', name: 'Jannik', createdAt: day(20) },
@@ -76,11 +83,42 @@ const state = {
   },
 };
 
-const server = spawn('npx', ['serve', 'dist', '-l', String(PORT), '-s'], { stdio: 'ignore' });
-await sleep(2500);
-const browser = await chromium.launch({ channel: 'chromium' });
+/** A drawn court, seen from behind the baseline, as the fake camera's picture (Chromium reads Y4M). */
+async function courtCamera(dir) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720">
+    <rect width="1280" height="720" fill="#2F6B57"/><rect width="1280" height="150" fill="#1C3A30"/>
+    <path d="M410 190H870L1190 680H90Z" fill="#2E5EAA"/>
+    <g stroke="#fff" stroke-width="6" fill="none"><path d="M410 190H870L1190 680H90Z"/>
+    <path d="M467 190L227 680M813 190L1053 680M426 275H854M331 468H949M640 275V468" stroke-width="5"/></g>
+    <rect x="330" y="300" width="620" height="44" fill="#0E0F12" opacity=".55"/>
+    <rect x="330" y="296" width="620" height="7" fill="#fff"/></svg>`;
+  const png = path.join(dir, 'court.png');
+  const y4m = path.join(dir, 'court.y4m');
+  await sharp(Buffer.from(svg)).png().toFile(png);
+  execFileSync(ffmpeg, ['-loglevel', 'error', '-loop', '1', '-i', png, '-t', '1', '-r', '10', '-pix_fmt', 'yuv420p', y4m]);
+  return y4m;
+}
+
+async function waitForServer() {
+  for (let i = 0; i < 100; i++) {
+    if (server.exitCode !== null) throw new Error(`serve exited; is port ${PORT} already in use?`);
+    if (await fetch(`http://localhost:${PORT}/`).then((r) => r.ok, () => false)) return;
+    await sleep(100);
+  }
+  throw new Error('the web build did not start serving within 10 s');
+}
+
+const tmp = mkdtempSync(path.join(tmpdir(), 'seam-screens-'));
+const server = spawn(process.execPath, ['node_modules/serve/build/main.js', 'dist', '-l', String(PORT), '-s', '--no-port-switching'], { stdio: 'ignore' });
+let browser;
 try {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' });
+  const camera = await courtCamera(tmp);
+  await waitForServer();
+  browser = await chromium.launch({
+    channel: 'chromium',
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`],
+  });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light', permissions: ['camera', 'microphone'] });
   const page = await ctx.newPage();
   await page.goto(`http://localhost:${PORT}/`);
   await page.evaluate((s) => {
@@ -120,6 +158,7 @@ try {
   }
   console.log(`saved ${shots.length} screens to ${out}`);
 } finally {
-  await browser.close();
+  await browser?.close();
   server.kill();
+  rmSync(tmp, { recursive: true, force: true });
 }

@@ -13,7 +13,7 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 
 | | Feature | Notes |
 |---|---|---|
-| 🎥 | **Crash-proof recording** | Video is saved in 1-minute segments (phones) or 1-second chunks (web). A crash, call or dead battery never loses the match. Interrupted web recordings are recovered automatically. |
+| 🎥 | **Recording in segments** | Video is saved as you play, in 1-minute segments, and the web app also writes every second to disk. The score is saved after every point. If the app closes mid-match, the finished segments and the score are still there. Recovering the unfinished last segment is in progress. |
 | 🔊 | **Automatic point detection** | Listens for ball strikes. When the court goes quiet after a rally, Seam asks **"Who won?"**. First-serve faults are folded into the next point. Live in the browser; on phones it runs on the recorded video. |
 | 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo", "what's the score". Works on iOS, Android and Chrome/Edge/Safari. |
 | 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
@@ -54,11 +54,22 @@ Accessibility was part of the design from the start:
 
 ## Design
 
-"Centre Court Editorial": a white page, ink pill buttons, one optic-yellow accent, serif titles
-with an italic word, a floating pill tab bar that shrinks as you scroll, and a scoreboard styled
-after the hand-turned green boards at grass-court tournaments. Match cards are tickets whose
-barcode is the match itself. See [docs/DESIGN.md](docs/DESIGN.md) for the system, references and
-before/after screenshots.
+"Centre Court Editorial": a white page, near-black ink, and one optic-yellow accent used the way
+a ball is used on a court.
+
+- **One typeface, the system's own.** SF Pro on Apple devices, the platform's sans elsewhere.
+  Weight and size set the hierarchy, and titles are two-tone, with the last words in grey
+  ("Every point, kept."). There are no text fonts to download.
+- **Calm motion.** Springs you can interrupt, native push and pop with swipe-back from anywhere on
+  the screen, and quick cross-fades between tabs. Reduce Motion is respected throughout.
+- **Controls with weight.** Pill buttons sink when touched, ending a match takes a hold, and the
+  floating tab bar shrinks as you scroll.
+- **True to tennis.** The scoreboard follows the hand-turned green boards at grass-court
+  tournaments, and each match card is a ticket whose barcode is the match itself: one bar per
+  point, tall for the ones you won.
+
+Light, dark and high-contrast themes share the same tokens. See [docs/DESIGN.md](docs/DESIGN.md)
+for the full system, its references and before/after screenshots.
 
 | Home | Live | Match | Passport |
 |---|---|---|---|
@@ -93,6 +104,7 @@ npm test               # unit + API tests (Jest)
 npm run test:coverage  # with coverage report (80% threshold)
 npm run typecheck
 npm run build:web && npm run e2e   # Playwright: mobile + desktop, fake camera/mic, axe audits
+                       # each checkout gets its own port; set E2E_PORT to choose one
 ```
 
 ---
@@ -112,7 +124,7 @@ mic ──► high-pass 1 kHz ──► 10 ms peak envelope ──► adaptive t
 - **Phones:** the camera owns the microphone while recording. After the match, *Find points in video* sends the backed-up segments to `/api/detect-points`. The server pulls out the audio with ffmpeg and runs the **same** detector code.
 - **Tap scoring** is aligned too: each tapped point snaps to the nearest detected rally that ended just before the tap.
 
-The detector is plain TypeScript with no ML model. It is deterministic and covered by tests on synthetic court audio (`src/domain/__tests__/detection.test.ts`). Automatic ball tracking and line calls from video are planned next (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+The detector is plain TypeScript with no ML model. It is deterministic and covered by tests on synthetic court audio (`src/domain/__tests__/detection.test.ts`). Ball tracking and line calls from video are a separate step, done by Seam Vision (below).
 
 ---
 

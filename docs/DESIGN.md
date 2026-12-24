@@ -9,15 +9,22 @@ new screens stay consistent.
 | ![Home before](screens/before/01-home.png) | ![Home after](screens/after/01-home.png) | ![Home dark](screens/after-dark/01-home.png) |
 | ![Live before](screens/before/06-live.png) | ![Live after](screens/after/06-live.png) | ![Live dark](screens/after-dark/06-live.png) |
 
-Regenerate every screen with realistic demo data: `npm run build:web && node scripts/screens.mjs <label> [--dark]`.
+Regenerate every screen with demo data after a visual change, on a Mac so the type is SF Pro:
+
+```bash
+npm run build:web
+node scripts/screens.mjs after & node scripts/screens.mjs after --dark & wait
+```
+
+The players and matches are made up, and the camera picture on the live screen is a drawn court.
 
 ## References
 
 The direction came from three short design videos and one component lab:
 
 1. **"10 app navigations that don't feel like AI slop"**: a floating pill tab bar that shrinks on
-   scroll, a tab that grows into a menu, collapsing titles, and serif titles with an italic accent
-   word ("Water *today*").
+   scroll, a tab that grows into a menu, collapsing titles, and titles with one accented word
+   ("Water *today*"). The video does this with an italic serif; Seam does it with grey SF.
 2. **"Soft UI… but liquid"**: tactile depth, progress rings, and a single accent colour on a calm
    surface.
 3. **"Did I unslop it?"**: strict 8-pt spacing, big light-weight numbers, dimmed decimals, dark
