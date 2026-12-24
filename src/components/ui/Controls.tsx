@@ -88,7 +88,10 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
   const off = t.color.border;
   const on = t.color.primary;
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [off, on]) }));
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: p.value * 20 }] }));
+  // The knob always contrasts with its track: dark and high-contrast tracks turn light when on.
+  const knobOff = t.isHighContrast ? t.color.bg : '#FFFFFF';
+  const knobOn = t.color.onPrimary;
+  const thumb = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [knobOff, knobOn]), transform: [{ translateX: p.value * 20 }] }));
 
   return (
     <Pressable
@@ -106,7 +109,7 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
       </View>
       {/* Drawn track instead of a nested native Switch: one control, one label, one state. */}
       <Animated.View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.track, track]}>
-        <Animated.View style={[styles.thumb, { backgroundColor: '#FFFFFF' }, thumb]} />
+        <Animated.View style={[styles.thumb, thumb]} />
       </Animated.View>
     </Pressable>
   );

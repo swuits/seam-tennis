@@ -59,6 +59,7 @@ const styles = StyleSheet.create({
   wrap: { width: W, height: H },
   inner: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 14, gap: 4 },
   mark: { fontSize: 20, letterSpacing: -0.4 },
-  name: { fontSize: 15, lineHeight: 18, textAlign: 'center' },
+  // 13 pt is the largest size at which "Breadstick" fits on one line in SF italic.
+  name: { fontSize: 13, lineHeight: 16, textAlign: 'center' },
   count: { position: 'absolute', bottom: 12, right: 14, fontSize: 10, letterSpacing: 0.4 },
 });
