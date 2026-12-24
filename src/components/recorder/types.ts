@@ -1,4 +1,5 @@
 import { StyleProp, ViewStyle } from 'react-native';
+import { LoopStatus } from '@/domain/capture/recordingLoop';
 import { VideoSegment } from '@/domain/types';
 
 export interface RecorderProps {
@@ -17,7 +18,10 @@ export interface RecorderProps {
   onStrike?: (t: number) => void;
   /** 0..1 input level for the on-screen meter. */
   onLevel?: (level: number) => void;
+  /** Something went wrong. Recording retries by itself; this is for showing, not for handling. */
   onError?: (message: string) => void;
+  /** Whether video is really being captured right now, as opposed to merely switched on. */
+  onStatus?: (status: LoopStatus) => void;
   style?: StyleProp<ViewStyle>;
 }
 

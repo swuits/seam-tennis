@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "@/lib/auth";
 import { AutoSync } from "@/features/sync/AutoSync";
+import { RecordingRecovery } from "@/features/live/RecordingRecovery";
 import { ThemeProvider, useTheme } from "@/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -84,6 +85,7 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <AutoSync />
+          <RecordingRecovery />
           <Navigator />
         </AuthProvider>
       </ThemeProvider>

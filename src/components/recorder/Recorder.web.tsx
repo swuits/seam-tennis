@@ -3,13 +3,15 @@
  * over to a new segment every two minutes. The same mic stream feeds the live
  * ball-strike listener that powers automatic point detection.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SEGMENT_SECONDS } from '@/domain/video';
 import { listenForStrikes } from '@/lib/video/liveAudio.web';
+import { recordingLock } from '@/lib/video/recovery';
 import { finalizeSegment, saveChunk } from '@/lib/video/videoStore.web';
 import { useTheme } from '@/theme';
 import { RecorderCapabilities, RecorderProps } from './types';
+import { PartRecorder, useRecordingLoop } from './useRecordingLoop';
 
 export const recorderCapabilities: RecorderCapabilities = { liveDetection: true, video: true };
 
@@ -20,25 +22,60 @@ const pickMime = (): string => {
   return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
 };
 
-export function Recorder({
-  ownerId,
-  recordVideo,
-  active,
-  clockStartMs,
-  nextSegmentIndex,
-  onSegment,
-  onStrike,
-  onLevel,
-  onError,
-  style,
-}: RecorderProps) {
+const CHUNK_MS = 1000;
+const REOPEN_MS = 1500;
+
+/** One MediaRecorder per part. Chunks are written to disk every second as they arrive. */
+function mediaRecorderCamera(stream: MediaStream, ownerId: string, onWriteError: (message: string) => void): PartRecorder {
+  const mimeType = pickMime();
+  let recorder: MediaRecorder | null = null;
+  return {
+    record: (index) =>
+      new Promise((resolve, reject) => {
+        const rec = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 2_500_000 } : undefined);
+        const writes: Promise<void>[] = [];
+        let roll: ReturnType<typeof setTimeout>;
+        let firstFrameAt: number | undefined;
+        recorder = rec;
+        rec.onstart = () => {
+          firstFrameAt = Date.now();
+          roll = setTimeout(() => rec.state === 'recording' && rec.stop(), SEGMENT_SECONDS * 1000);
+        };
+        rec.ondataavailable = (ev) => {
+          if (ev.data.size === 0) return;
+          const n = writes.length;
+          // A failed write costs that second of video, never the rest of the part.
+          writes.push(saveChunk(ownerId, index, n, ev.data).catch(() => onWriteError('This device is out of space for video.')));
+        };
+        rec.onerror = () => rec.state === 'recording' && rec.stop();
+        rec.onstop = () => {
+          clearTimeout(roll);
+          const endedAt = Date.now();
+          const durationSec = firstFrameAt ? (endedAt - firstFrameAt) / 1000 : undefined;
+          Promise.all(writes).then(() => resolve(writes.length ? { uri: mimeType || 'video/webm', firstFrameAt, durationSec } : null), reject);
+        };
+        rec.start(CHUNK_MS);
+      }),
+    stop: () => {
+      if (recorder?.state === 'recording') recorder.stop();
+    },
+    store: (index, part) => finalizeSegment(ownerId, index, part.uri),
+  };
+}
+
+const NO_CAMERA: PartRecorder = { record: async () => null, stop: () => undefined, store: async () => '' };
+
+export function Recorder(props: RecorderProps) {
+  const { ownerId, recordVideo, active, clockStartMs, onStrike, onLevel, onError, style } = props;
   const t = useTheme();
   const videoEl = useRef<HTMLVideoElement | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const indexRef = useRef(nextSegmentIndex);
-  const cbs = useRef({ onSegment, onStrike, onLevel, onError });
-  cbs.current = { onSegment, onStrike, onLevel, onError };
+  const [problem, setProblem] = useState<string | null>(navigator.mediaDevices ? null : 'This browser cannot record. Try Chrome, Edge or Safari.');
+  const [attempt, setAttempt] = useState(0);
+  const cbs = useRef({ onStrike, onLevel, onError });
+  useEffect(() => {
+    cbs.current = { onStrike, onLevel, onError };
+  });
 
   // Open the camera / mic while the screen is active.
   useEffect(() => {
@@ -57,6 +94,12 @@ export function Recorder({
           return;
         }
         opened = s;
+        // The browser can take the camera away (a call, another app, a cable pulled): reopen it.
+        s.getTracks().forEach((tr) => {
+          tr.onended = () => {
+            if (!cancelled) setTimeout(() => !cancelled && setAttempt((n) => n + 1), REOPEN_MS);
+          };
+        });
         setStream(s);
         setProblem(null);
       })
@@ -65,13 +108,12 @@ export function Recorder({
         setProblem(msg);
         cbs.current.onError?.(msg);
       });
-    if (!navigator.mediaDevices) setProblem('This browser cannot record. Try Chrome, Edge or Safari.');
     return () => {
       cancelled = true;
       opened?.getTracks().forEach((tr) => tr.stop());
       setStream(null);
     };
-  }, [active, recordVideo]);
+  }, [active, recordVideo, attempt]);
 
   useEffect(() => {
     if (videoEl.current && stream) videoEl.current.srcObject = stream;
@@ -88,48 +130,24 @@ export function Recorder({
     return () => handle.stop();
   }, [stream, clockStartMs]);
 
-  // Segmented recording.
+  const [writeError, setWriteError] = useState<string | null>(null);
   useEffect(() => {
-    if (!stream || !recordVideo) return;
-    const mimeType = pickMime();
-    if (typeof MediaRecorder === 'undefined') {
-      setProblem('Recording is not supported in this browser.');
-      return;
-    }
-    let stopped = false;
-    let recorder: MediaRecorder | null = null;
-    let rollTimer: ReturnType<typeof setTimeout> | null = null;
+    if (writeError) cbs.current.onError?.(writeError);
+  }, [writeError]);
+  const camera = useMemo(
+    () => (stream && typeof MediaRecorder !== 'undefined' ? mediaRecorderCamera(stream, ownerId, setWriteError) : null),
+    [stream, ownerId],
+  );
+  const checked = useRecordingLoop({ ...props, camera: camera ?? NO_CAMERA, ready: recordVideo && camera !== null });
 
-    const startSegment = (): void => {
-      const index = indexRef.current++;
-      const startedAt = Date.now();
-      let n = 0;
-      const writes: Promise<void>[] = [];
-      recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 2_500_000 } : undefined);
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) writes.push(saveChunk(ownerId, index, n++, ev.data));
-      };
-      recorder.onstop = async () => {
-        try {
-          await Promise.all(writes);
-          const uri = await finalizeSegment(ownerId, index, mimeType || 'video/webm');
-          cbs.current.onSegment({ index, uri, offset: (startedAt - clockStartMs) / 1000, duration: (Date.now() - startedAt) / 1000 });
-        } catch (e) {
-          cbs.current.onError?.(e instanceof Error ? e.message : 'Could not save video');
-        }
-        if (!stopped) startSegment();
-      };
-      recorder.start(1000);
-      rollTimer = setTimeout(() => recorder?.state === 'recording' && recorder.stop(), SEGMENT_SECONDS * 1000);
-    };
-
-    startSegment();
-    return () => {
-      stopped = true;
-      if (rollTimer) clearTimeout(rollTimer);
-      if (recorder?.state === 'recording') recorder.stop();
-    };
-  }, [stream, recordVideo, ownerId, clockStartMs]);
+  // Tell other tabs this match is being recorded, so they leave its unfinished video alone.
+  useEffect(() => {
+    if (!recordVideo || !checked || !navigator.locks) return;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    navigator.locks.request(recordingLock(ownerId), () => held).catch(() => undefined);
+    return () => release();
+  }, [recordVideo, checked, ownerId]);
 
   if (!recordVideo) {
     return problem ? <Text style={[t.type.small, { color: t.color.danger }]}>{problem}</Text> : null;

@@ -5,7 +5,7 @@
 1. **Local-first.** Everything works on court with no signal and no account. The cloud is for backup, sync and sharing.
 2. **Event-sourced scoring.** A match is an ordered list of points. The score, stats, momentum and spoken calls are all *derived* by replaying it (`src/domain/scoring.ts`). Editing history is therefore always consistent.
 3. **Pure domain core.** `src/domain/**` has no React and no platform APIs. It is unit tested and shared by the app and the server (`api/_lib/core.ts` imports the same detector).
-4. **Never lose a recording.** Video is written incrementally (2-minute native segments, 1-second web chunks in IndexedDB) and recovered after crashes.
+4. **Never lose a recording.** Video is written incrementally (parts of up to 1 minute on phones, 1-second web chunks in IndexedDB) and recovered after crashes (see *Recording that survives* below).
 
 ## Data flow
 
@@ -54,7 +54,7 @@ Point times come from one of three sources, best first:
 
 | Concern | Native (iOS/Android) | Web |
 |---|---|---|
-| Recording | `expo-camera` `recordAsync({ maxDuration: 120 })` loop | `MediaRecorder` + 1 s chunks to IndexedDB |
+| Recording | `expo-camera` `recordAsync` in back-to-back parts of up to 60 s, run by `RecordingLoop` | `MediaRecorder` + 1 s chunks to IndexedDB |
 | Storage | `expo-file-system` documents dir | IndexedDB (`seam-video`) |
 | Live strike detection | — (camera owns the mic) | Web Audio analyser |
 | Post-match detection | Vercel function + ffmpeg | In-browser `decodeAudioData` |
@@ -117,3 +117,27 @@ phone                              Supabase                         Mac worker
   (every new recording) still use the normal one-file backup.
 - 60 fps video is analysed at every second frame (`engine.frame_stride`), matching the ~30 fps
   the ball and bounce models were trained on and halving the work.
+
+## Recording that survives (capture)
+
+| Module | Kind | What it does |
+|---|---|---|
+| `src/domain/capture/recordingLoop.ts` | pure | Keeps parts coming: retries failures with growing waits (0.5 s to 8 s, for as long as the match lasts), waits while the app is in the background, starts the next part while the last one saves |
+| `src/domain/capture/journal.ts` | pure | Crash journal rules: which leftover file belongs to which part, and whether it can play |
+| `src/components/recorder/useRecordingLoop.ts` | effect | Connects the loop to a screen, for both the phone and the web recorder |
+| `src/lib/video/activeRecordings.ts` | effect | `flushRecording(id)`: wait for the last part before leaving; part numbers are never reused |
+| `src/lib/video/recovery.ts` | effect | `recoverRecordings()`: puts lost parts back into their match |
+
+**Journal.** Before each part, `beginSegment` writes `{ index, offset, startedAt }` (phones:
+`seg-N.json` beside the video; web: a `journal:` key in IndexedDB). `recoverRecordings` runs when
+the app opens, when it returns to the foreground, before a match starts recording again, and after
+a recording screen closes. Any journaled part missing from the match is found, checked and added at
+its original place on the clock. It never touches a match that is being recorded, including one in
+another browser tab (Web Locks).
+
+**What a crash costs.** Web: about the last second. iPhone: up to about the last 10 s, because iOS
+writes the movie in 10-second fragments. Android: the current part, because Android writes a
+movie's index only at the end and a file without one can't be played.
+
+**Honest status.** The screen says "Rec" only while video is really being captured. Otherwise it
+says "Starting…", "Reconnecting camera…", "Paused" or "Saving…".

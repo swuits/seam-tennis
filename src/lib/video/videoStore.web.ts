@@ -3,9 +3,11 @@
  *
  * While recording, MediaRecorder hands us a chunk every second and we write it to
  * the `chunks` store straight away. When a segment finishes, its chunks are joined
- * into one Blob in `segments`. If the tab crashes mid-segment, `recoverPending`
- * stitches the saved chunks back together, so at most ~1 s of video is lost.
+ * into one Blob in `segments`. A journal entry written before each segment lets
+ * `recoverPending` stitch the saved chunks back together after a crash and put them at the
+ * right place in the match, so at most ~1 s of video is lost.
  */
+import { JournalEntry, parseJournal } from '@/domain/capture/journal';
 import { VideoSegment } from '@/domain/types';
 
 const DB = 'seam-video';
@@ -35,6 +37,9 @@ async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectS
 }
 
 const segKey = (owner: string, index: number): string => `${owner}/${index}`;
+/** Journal entries share the `segments` store, so existing databases need no upgrade. */
+const JOURNAL = 'journal:';
+const journalKey = (owner: string, index: number): string => `${JOURNAL}${segKey(owner, index)}`;
 const chunkKey = (owner: string, index: number, n: number): string => `${owner}/${index}/${String(n).padStart(6, '0')}`;
 
 export async function saveChunk(owner: string, index: number, n: number, chunk: Blob): Promise<void> {
@@ -58,15 +63,49 @@ export async function finalizeSegment(owner: string, index: number, mimeType: st
   return `idb://${segKey(owner, index)}`;
 }
 
-/** Segments whose chunks exist but were never finalized (e.g. the tab crashed). */
-export async function recoverPending(owner: string): Promise<{ index: number; uri: string }[]> {
-  const keys = await chunkKeys(`${owner}/`);
-  const indexes = [...new Set(keys.map((k) => Number(k.split('/')[1])))].filter((n) => Number.isFinite(n));
-  const out: { index: number; uri: string }[] = [];
-  for (const index of indexes) {
-    out.push({ index, uri: await finalizeSegment(owner, index, 'video/webm') });
+async function journalKeys(prefix: string): Promise<string[]> {
+  const keys = await tx<IDBValidKey[]>('segments', 'readonly', (s) => s.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}￿`)));
+  return keys.map(String);
+}
+
+/** Note a segment before recording it, so it can be put back in place after a crash. */
+export async function beginSegment(owner: string, entry: JournalEntry): Promise<void> {
+  await tx('segments', 'readwrite', (s) => s.put(JSON.stringify(entry) as unknown as Blob, journalKey(owner, entry.index)));
+}
+
+/** Matches and sessions that have segments to check. */
+export async function pendingOwners(): Promise<string[]> {
+  const keys = await journalKeys(JOURNAL);
+  return [...new Set(keys.map((k) => k.slice(JOURNAL.length, k.lastIndexOf('/'))))];
+}
+
+/** Segments that were recorded but never added to their match (the tab closed or crashed). */
+export async function recoverPending(owner: string, known: readonly number[]): Promise<VideoSegment[]> {
+  const out: VideoSegment[] = [];
+  for (const key of await journalKeys(`${JOURNAL}${owner}/`)) {
+    const entry = parseJournal(String(await tx<unknown>('segments', 'readonly', (s) => s.get(key))));
+    if (entry && !known.includes(entry.index)) {
+      const chunks = await chunkKeys(`${owner}/${entry.index}/`);
+      const first = chunks[0] ? await tx<Blob>('chunks', 'readonly', (s) => s.get(chunks[0])) : null;
+      if (first) {
+        const uri = await finalizeSegment(owner, entry.index, first.type || 'video/webm');
+        // One chunk per second.
+        out.push({ index: entry.index, uri, offset: entry.offset, duration: chunks.length });
+      } else {
+        const uri = `idb://${segKey(owner, entry.index)}`;
+        const blob = await readSegmentBlob({ index: entry.index, uri, offset: entry.offset });
+        if (blob?.size) out.push({ index: entry.index, uri, offset: entry.offset });
+      }
+    }
+    await tx('segments', 'readwrite', (s) => s.delete(key));
   }
   return out;
+}
+
+/** Free space for new video, bytes, or null when the browser doesn't say. */
+export async function freeBytes(): Promise<number | null> {
+  const estimate = await navigator.storage?.estimate?.().catch(() => null);
+  return estimate?.quota ? Math.max(0, estimate.quota - (estimate.usage ?? 0)) : null;
 }
 
 export async function saveSegment(owner: string, index: number, sourceUri: string): Promise<string> {
@@ -100,6 +139,7 @@ export async function deleteOwner(owner: string): Promise<void> {
   const prefix = `${owner}/`;
   const range = IDBKeyRange.bound(prefix, `${prefix}￿`);
   await tx('segments', 'readwrite', (s) => s.delete(range));
+  await tx('segments', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${JOURNAL}${prefix}`, `${JOURNAL}${prefix}￿`)));
   await tx('chunks', 'readwrite', (s) => s.delete(range));
 }
 

@@ -1,61 +1,43 @@
 /**
- * Native recorder: records back-to-back short segments with expo-camera so a crash,
- * phone call or dead battery never costs more than the current two minutes.
+ * Native recorder: back-to-back short parts with expo-camera, so a crash, a phone call or a dead
+ * battery never costs more than the last few seconds. The rules live in `RecordingLoop`.
  */
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SEGMENT_SECONDS } from '@/domain/video';
 import { saveSegment } from '@/lib/video/videoStore';
 import { Button } from '@/components/ui/Button';
 import { useTheme } from '@/theme';
 import { RecorderCapabilities, RecorderProps } from './types';
+import { PartRecorder, useRecordingLoop } from './useRecordingLoop';
 
 export const recorderCapabilities: RecorderCapabilities = { liveDetection: false, video: true };
 
-export function Recorder({ ownerId, recordVideo, active, clockStartMs, nextSegmentIndex, onSegment, onError, style }: RecorderProps) {
+export function Recorder(props: RecorderProps) {
+  const { ownerId, recordVideo, active, onError, style } = props;
   useKeepAwake();
   const t = useTheme();
   const [cam, requestCam] = useCameraPermissions();
   const [mic, requestMic] = useMicrophonePermissions();
   const [ready, setReady] = useState(false);
-  const ref = useRef<CameraView>(null);
-  const activeRef = useRef(active);
-  const indexRef = useRef(nextSegmentIndex);
-  const loopRunning = useRef(false);
-  activeRef.current = active;
+  const view = useRef<CameraView>(null);
+  const firstFrameAt = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
-    indexRef.current = Math.max(indexRef.current, nextSegmentIndex);
-  }, [nextSegmentIndex]);
-
-  useEffect(() => {
-    if (!recordVideo || !ready || !active || loopRunning.current) return;
-    loopRunning.current = true;
-    (async () => {
-      while (activeRef.current && ref.current) {
-        const index = indexRef.current++;
-        const startedAt = Date.now();
-        try {
-          const res = await ref.current.recordAsync({ maxDuration: SEGMENT_SECONDS, codec: 'avc1' });
-          if (!res?.uri) break;
-          const uri = await saveSegment(ownerId, index, res.uri);
-          onSegment({ index, uri, offset: (startedAt - clockStartMs) / 1000, duration: (Date.now() - startedAt) / 1000 });
-        } catch (e) {
-          onError?.(e instanceof Error ? e.message : 'Recording failed');
-          break;
-        }
-      }
-      loopRunning.current = false;
-    })();
-  }, [recordVideo, ready, active, ownerId, clockStartMs, onSegment, onError]);
-
-  useEffect(() => {
-    if (!active) ref.current?.stopRecording();
-  }, [active]);
-
-  useEffect(() => () => ref.current?.stopRecording(), []);
+  const camera = useMemo<PartRecorder>(
+    () => ({
+      record: async () => {
+        firstFrameAt.current = undefined;
+        const res = await view.current?.recordAsync({ maxDuration: SEGMENT_SECONDS, codec: 'avc1' });
+        return res?.uri ? { uri: res.uri, firstFrameAt: firstFrameAt.current } : null;
+      },
+      stop: () => view.current?.stopRecording(),
+      store: (index, part) => saveSegment(ownerId, index, part.uri),
+    }),
+    [ownerId],
+  );
+  useRecordingLoop({ ...props, camera, ready: recordVideo && ready });
 
   if (!recordVideo) return null;
 
@@ -79,7 +61,7 @@ export function Recorder({ ownerId, recordVideo, active, clockStartMs, nextSegme
   return (
     <View style={[styles.box, style]} accessible accessibilityLabel={active ? 'Recording in progress' : 'Camera preview'}>
       <CameraView
-        ref={ref}
+        ref={view}
         style={StyleSheet.absoluteFill}
         mode="video"
         facing="back"
@@ -87,6 +69,10 @@ export function Recorder({ ownerId, recordVideo, active, clockStartMs, nextSegme
         videoBitrate={2_500_000}
         onCameraReady={() => setReady(true)}
         onMountError={(e) => onError?.(e.message)}
+        onRecordingProgress={(e) => {
+          // The camera takes a moment to start; this pins the video to the match clock exactly.
+          firstFrameAt.current ??= Date.now() - e.duration * 1000;
+        }}
       />
     </View>
   );

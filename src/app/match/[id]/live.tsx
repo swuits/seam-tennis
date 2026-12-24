@@ -11,11 +11,13 @@ import { Button } from '@/components/ui/Button';
 import { HoldButton } from '@/components/ui/HoldButton';
 import { PulseDot } from '@/components/ui/Motion';
 import { Em } from '@/components/ui/Type';
+import { LoopStatus } from '@/domain/capture/recordingLoop';
 import { liveScoreProps } from '@/domain/liveScore';
 import { ballChangePoints, UMPIRE } from '@/domain/lore';
 import { currentServer } from '@/domain/scoring';
 import { buzz, speak } from '@/lib/feedback';
 import { liveScore } from '@/lib/live/scoreActivity';
+import { flushRecording } from '@/lib/video/activeRecordings';
 import { fadeIn, fadeOut } from '@/theme/motion';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
 import { useAppStore } from '@/store/useAppStore';
@@ -27,6 +29,8 @@ export default function LiveMatch() {
   const [recordVideo] = useState(record !== '0');
   const [recording, setRecording] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [capture, setCapture] = useState<LoopStatus>('idle');
+  const [ending, setEnding] = useState(false);
   const live = useLiveMatch(id, recording);
   const { width, height } = useWindowDimensions();
   const landscape = width > height && width > 700;
@@ -74,13 +78,22 @@ export default function LiveMatch() {
   const state = result.state;
   const finished = Boolean(state.winner);
 
-  const finish = (): void => {
+  const finish = async (): Promise<void> => {
+    if (ending) return;
+    setEnding(true);
+    // Finish only once the last part is saved: auto-scoring starts as soon as a match is finished.
+    // If the camera is stuck, recovery picks the part up later.
+    await flushRecording(match.id);
     setRecording(false);
     liveScore.end(liveScoreProps(match));
     useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: m.status === 'live' && !state.winner ? 'abandoned' : 'finished', updatedAt: new Date().toISOString() }));
-    // Give the recorder a moment to flush the last segment.
-    setTimeout(() => router.replace(`/match/${match.id}`), 600);
+    router.replace(`/match/${match.id}`);
   };
+
+  // Only say "Rec" while video is really being captured.
+  const on = recording && !finished;
+  const capturing = on && !ending && (!recordVideo || capture === 'recording');
+  const statusText = ending ? 'Saving…' : !on ? 'Paused' : !capturing ? (capture === 'idle' ? 'Starting…' : 'Reconnecting camera…') : live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening';
 
   const voiceLabel = {
     off: null,
@@ -102,6 +115,10 @@ export default function LiveMatch() {
       onStrike={live.onStrike}
       onLevel={live.setLevel}
       onError={setError}
+      onStatus={(s) => {
+        setCapture(s);
+        if (s === 'recording') setError(null);
+      }}
       style={landscape ? { flex: 1 } : { height: Math.min(260, height * 0.3) }}
     />
   );
@@ -145,9 +162,9 @@ export default function LiveMatch() {
     <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }}>
       <View style={styles.topBar}>
         <HoldButton label="Hold to end" a11yLabel="End match" testID="end-match" onConfirm={finish} style={styles.hold} />
-        <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={recording ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : 'Paused'}>
-          <PulseDot color={recording && !finished ? t.color.recording : t.color.textMuted} active={recording && !finished} />
-          <Text style={[t.type.label, { color: t.color.text }]}>{recording && !finished ? (live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening') : 'Paused'}</Text>
+        <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={capturing ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : statusText}>
+          <PulseDot color={capturing ? t.color.recording : t.color.textMuted} active={capturing} />
+          <Text style={[t.type.label, { color: t.color.text }]}>{statusText}</Text>
           {live.settings.autoDetectPoints && recording ? (
             <View style={[styles.level, { backgroundColor: t.color.surfaceAlt }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View style={{ width: `${Math.round(live.level * 100)}%`, height: '100%', backgroundColor: t.color.ball }} />
