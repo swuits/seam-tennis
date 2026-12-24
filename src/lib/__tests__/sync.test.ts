@@ -434,3 +434,16 @@ describe('coach notes', () => {
     expect(shared).toContain('Watch the toss');
   });
 });
+
+test('an answer the app cannot read becomes a plain sentence, and the change stays queued', async () => {
+  const phone = await newDevice(db, ANN);
+  const m = phone.store.getState().createMatch({ myName: 'Me', opponentName: 'Alex', format: DEFAULT_FORMAT });
+  await db.pg.exec("alter function public.sync_push(text, jsonb) rename to sync_push_real; create function public.sync_push(p_table text, p_rows jsonb) returns jsonb language sql as $$ select '{\"hello\":1}'::jsonb $$; grant execute on function public.sync_push(text, jsonb) to authenticated;");
+  try {
+    await expect(phone.syncNow()).rejects.toThrow('doesn’t understand');
+  } finally {
+    await db.pg.exec('drop function public.sync_push(text, jsonb); alter function public.sync_push_real(text, jsonb) rename to sync_push;');
+  }
+  await phone.syncNow();
+  expect((await db.pg.query('select id from matches')).rows).toEqual([{ id: m.id }]);
+});

@@ -4,7 +4,7 @@ import { DAMAGED_PREFIX } from '@/store/recordStorage';
 import { NEW_SYNC, useAppStore } from '@/store/useAppStore';
 import { deleteOwner } from '@/lib/video/videoStore';
 import { userId } from './cloud/videoCloud';
-import { requireSupabase } from './supabase';
+import { requireSupabase, supabase } from './supabase';
 
 /** Everything Seam stores about you except the video files, as readable JSON. */
 export function exportJson(): string {
@@ -61,8 +61,9 @@ export async function deleteAccount(): Promise<void> {
   await sb.auth.signOut({ scope: 'local' });
 }
 
-/** Remove every match, session and video from this device, for every account that used it. */
+/** Remove every match, session and video from this device, for every account that used it. Signs out first, or sync would bring it all back. */
 export async function eraseDevice(): Promise<void> {
+  await supabase?.auth.signOut({ scope: 'local' }); // works offline too
   const keys = await AsyncStorage.getAllKeys();
   // Set-aside accounts: `seam2@<account>:<kind>:<id>`
   const others = keys.filter((k) => k.startsWith('seam2@') || k.startsWith(DAMAGED_PREFIX));

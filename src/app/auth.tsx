@@ -16,7 +16,40 @@ const schema = z.object({
   password: z.string().min(8, 'Use at least 8 characters.'),
 });
 
+/** Shown after opening the link from a password-reset email. */
+function NewPassword() {
+  const t = useTheme();
+  const { setPassword } = useAuth();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const save = async (): Promise<void> => {
+    const parsed = schema.shape.password.safeParse(value);
+    if (!parsed.success) return setError(parsed.error.issues[0].message);
+    setBusy(true);
+    try {
+      await setPassword(parsed.data);
+      router.replace('/');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change the password.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Screen edges={['left', 'right', 'bottom']}>
+      <Text accessibilityRole="header" style={[t.type.title, { marginVertical: 20 }]}>Choose a new password</Text>
+      <Field label="New password" value={value} onChangeText={setValue} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={error} onSubmitEditing={save} />
+      <Button label="Save password" size="lg" loading={busy} onPress={save} />
+    </Screen>
+  );
+}
+
 export default function Auth() {
+  return useAuth().recovering ? <NewPassword /> : <SignIn />;
+}
+
+function SignIn() {
   const t = useTheme();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>('signIn');

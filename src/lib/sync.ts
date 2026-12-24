@@ -14,6 +14,7 @@ import { mergeComments } from '@/domain/matchOps';
 import { parsePlayer } from '@/domain/player';
 import { Comment, Goals, Match, PracticeSession } from '@/domain/types';
 import { bagOf, RecordKind, recordStamp, RemoteRecord, SyncedRecord, useAppStore } from '@/store/useAppStore';
+import { create } from 'zustand';
 import { requireSupabase } from './supabase';
 
 const TABLES = { match: 'matches', session: 'practice_sessions', opponent: 'opponents' } as const;
@@ -265,15 +266,35 @@ async function run(): Promise<SyncResult> {
   return { pushed, pulled, rejected: Object.values(useAppStore.getState().sync.records).filter((r) => r.rejected).length, at };
 }
 
+/** Shown on the Data & privacy screen, because background syncs fail quietly. */
+export const useSyncStatus = create<{ syncing: boolean; error: string | null }>()(() => ({ syncing: false, error: null }));
+
+const ODD_REPLY = 'The server sent an answer Seam doesn’t understand. Everything is still saved on this device.';
+
 let running: Promise<SyncResult> | null = null;
 let queued: Promise<SyncResult> | null = null;
 
 /** Sync now. Never runs twice at once: a call during a sync runs right after it, so it covers changes made since. */
 export function syncNow(): Promise<SyncResult> {
   if (!running) {
-    running = run().finally(() => {
-      running = null;
-    });
+    useSyncStatus.setState({ syncing: true });
+    running = run()
+      .then(
+        (r) => {
+          useSyncStatus.setState({ error: null });
+          return r;
+        },
+        (raw: unknown) => {
+          // A reply that doesn't fit its schema is a list of technical issues, not a sentence.
+          const e = raw instanceof z.ZodError ? new Error(ODD_REPLY, { cause: raw }) : raw;
+          useSyncStatus.setState({ error: e instanceof Error ? e.message : 'Sync failed.' });
+          throw e;
+        },
+      )
+      .finally(() => {
+        running = null;
+        useSyncStatus.setState({ syncing: false });
+      });
     return running;
   }
   queued ??= running
