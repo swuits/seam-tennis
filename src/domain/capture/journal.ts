@@ -25,15 +25,22 @@ export function parseJournal(text: string): JournalEntry | null {
 }
 
 /** The camera creates its file a moment after recording is requested. */
-const CREATED_BEFORE_MS = 1000;
 const CREATED_AFTER_MS = 15_000;
+/** Some file systems only keep whole seconds, so a file can look slightly older than its request. */
+const ROUNDING_MS = 1000;
 
-/** The leftover camera file that was started for this entry, if any. */
-export function closestRecording<F>(entry: JournalEntry, files: readonly F[], createdAt: (f: F) => number | null): F | undefined {
-  return files
-    .map((file) => ({ file, late: (createdAt(file) ?? Number.NaN) - entry.startedAt }))
-    .filter(({ late }) => late >= -CREATED_BEFORE_MS && late <= CREATED_AFTER_MS)
-    .sort((a, b) => Math.abs(a.late) - Math.abs(b.late))[0]?.file;
+/**
+ * The leftover camera file that was started for this entry, if any. A file belongs to the last
+ * attempt made before it appeared: after a failed start or two, several entries are close together.
+ */
+export function recordingFor<F>(entry: JournalEntry, all: readonly JournalEntry[], files: readonly F[], createdAt: (f: F) => number | null): F | undefined {
+  const starts = all.map((e) => e.startedAt).sort((p, q) => q - p);
+  return files.find((file) => {
+    const at = createdAt(file);
+    if (at === null) return false;
+    const owner = starts.find((start) => start <= at) ?? starts.filter((start) => start - at <= ROUNDING_MS).pop();
+    return owner === entry.startedAt && at - owner <= CREATED_AFTER_MS;
+  });
 }
 
 export function recoveredSegment(entry: JournalEntry, uri: string, endedAt: number): VideoSegment {

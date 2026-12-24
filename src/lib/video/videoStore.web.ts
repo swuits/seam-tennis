@@ -84,22 +84,39 @@ export async function recoverPending(owner: string, known: readonly number[]): P
   const out: VideoSegment[] = [];
   for (const key of await journalKeys(`${JOURNAL}${owner}/`)) {
     const entry = parseJournal(String(await tx<unknown>('segments', 'readonly', (s) => s.get(key))));
-    if (entry && !known.includes(entry.index)) {
+    const forget = () => tx('segments', 'readwrite', (s) => s.delete(key));
+    // The match has it: done with this entry. Recovered segments keep theirs until this is so.
+    if (!entry || known.includes(entry.index)) {
+      await forget();
+      continue;
+    }
+    try {
+      const uri = `idb://${segKey(owner, entry.index)}`;
       const chunks = await chunkKeys(`${owner}/${entry.index}/`);
       const first = chunks[0] ? await tx<Blob>('chunks', 'readonly', (s) => s.get(chunks[0])) : null;
       if (first) {
-        const uri = await finalizeSegment(owner, entry.index, first.type || 'video/webm');
+        await finalizeSegment(owner, entry.index, first.type || 'video/webm');
         // One chunk per second.
         out.push({ index: entry.index, uri, offset: entry.offset, duration: chunks.length });
+      } else if ((await readSegmentBlob({ index: entry.index, uri, offset: 0 }))?.size) {
+        out.push({ index: entry.index, uri, offset: entry.offset });
       } else {
-        const uri = `idb://${segKey(owner, entry.index)}`;
-        const blob = await readSegmentBlob({ index: entry.index, uri, offset: entry.offset });
-        if (blob?.size) out.push({ index: entry.index, uri, offset: entry.offset });
+        await forget();
       }
+    } catch {
+      // This segment can't be read or joined right now. Its entry stays, for the next try.
     }
-    await tx('segments', 'readwrite', (s) => s.delete(key));
   }
   return out;
+}
+
+/** Highest segment number with anything stored, or -1. New segments must go after it. */
+export async function lastStoredIndex(owner: string): Promise<number> {
+  const prefix = `${owner}/`;
+  const segments = await journalKeys(prefix);
+  const journals = (await journalKeys(`${JOURNAL}${prefix}`)).map((k) => k.slice(JOURNAL.length));
+  const numbers = [...segments, ...journals, ...(await chunkKeys(prefix))].map((k) => Number(k.slice(prefix.length).split('/')[0]));
+  return numbers.reduce((max, n) => (Number.isFinite(n) ? Math.max(max, n) : max), -1);
 }
 
 /** Free space for new video, bytes, or null when the browser doesn't say. */

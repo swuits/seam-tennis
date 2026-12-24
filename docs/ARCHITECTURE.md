@@ -141,3 +141,6 @@ movie's index only at the end and a file without one can't be played.
 
 **Honest status.** The screen says "Rec" only while video is really being captured. Otherwise it
 says "Starting…", "Reconnecting camera…", "Paused" or "Saving…".
+
+Frame rate, exposure, the framing check, heat and battery, and the point prompt are described and
+measured in [CAPTURE.md](CAPTURE.md).

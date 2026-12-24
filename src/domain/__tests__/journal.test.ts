@@ -1,4 +1,4 @@
-import { closestRecording, hasMovieIndex, parseJournal, recoveredSegment } from '../capture/journal';
+import { hasMovieIndex, parseJournal, recordingFor, recoveredSegment } from '../capture/journal';
 
 const entry = { index: 4, offset: 240.5, startedAt: 1_000_000 };
 
@@ -29,8 +29,17 @@ test('finds the camera file that belongs to an entry', () => {
     { name: 'next', at: 1_060_400 },
     { name: 'unknown', at: null },
   ];
-  expect(closestRecording(entry, files, (f) => f.at)?.name).toBe('this');
-  expect(closestRecording({ ...entry, startedAt: 5_000_000 }, files, (f) => f.at)).toBeUndefined();
+  const find = (startedAt: number, others: number[] = []) => {
+    const mine = { ...entry, startedAt };
+    return recordingFor(mine, [mine, ...others.map((at, i) => ({ ...entry, index: 10 + i, startedAt: at }))], files, (f) => f.at)?.name;
+  };
+  expect(find(1_000_000)).toBe('this');
+  expect(find(5_000_000)).toBeUndefined();
+  // Two failed starts just before: the file belongs to the attempt that made it.
+  expect(find(999_000, [999_500, 1_000_000])).toBeUndefined();
+  expect(find(1_000_000, [999_000, 999_500])).toBe('this');
+  // A file system that keeps whole seconds.
+  expect(find(1_000_900)).toBe('this');
 });
 
 test('a recovered part keeps its place, with a sane duration', () => {

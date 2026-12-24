@@ -14,6 +14,7 @@ import { Em } from '@/components/ui/Type';
 import { LoopStatus } from '@/domain/capture/recordingLoop';
 import { HealthNotice, shouldDim } from '@/domain/capture/health';
 import { liveScoreProps } from '@/domain/liveScore';
+import { scoreAfter } from '@/domain/detection/promptQueue';
 import { ballChangePoints, UMPIRE } from '@/domain/lore';
 import { currentServer } from '@/domain/scoring';
 import { buzz, speak } from '@/lib/feedback';
@@ -132,7 +133,7 @@ export default function LiveMatch() {
         setCapture(s);
         if (s === 'recording') setError(null);
       }}
-      style={landscape ? { flex: 1 } : { height: Math.min(260, height * 0.3) }}
+      style={landscape ? { flex: 1 } : { height: Math.min(260, height * 0.3), minHeight: 110, flexShrink: 1 }}
     />
   );
 
@@ -140,7 +141,16 @@ export default function LiveMatch() {
     <View style={{ gap: 12 }}>
       <Scoreboard state={state} format={match.format} names={names} />
       {live.pending && !finished ? (
-        <PointPrompt detected={live.pending} names={names} onWinner={(s) => live.scorePoint(s, {}, live.pending)} onDismiss={live.dismissPending} />
+        <PointPrompt
+          key={live.pending.startT}
+          detected={live.pending}
+          waiting={live.waitingCount}
+          secondsAgo={Math.max(0, live.now() - live.pending.endT)}
+          names={names}
+          after={{ me: scoreAfter(state, match.format, 'me'), opp: scoreAfter(state, match.format, 'opp') }}
+          onWinner={(s) => live.scorePoint(s)}
+          onDismiss={() => live.dismissPending()}
+        />
       ) : finished ? (
         <View style={{ gap: 10 }}>
           <Text style={t.type.label}>Game, set and match</Text>
@@ -187,6 +197,7 @@ export default function LiveMatch() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={recording ? 'Pause recording' : 'Resume recording'}
+          disabled={ending}
           onPress={() => setRecording((r) => !r)}
           style={[styles.topBtn, { minHeight: t.minTouch }]}
         >
@@ -202,7 +213,7 @@ export default function LiveMatch() {
       ) : null}
       {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
       {live.secondServe ? <Text style={[t.type.label, { color: t.color.danger, paddingHorizontal: 16 }]}>Second serve</Text> : null}
-      {newBalls || (pointCount === 0 && recording && !finished) ? (
+      {newBalls || (pointCount === 0 && recording && !finished && !live.pending) ? (
         <Animated.View entering={fadeIn} exiting={fadeOut} style={[styles.call, { borderColor: t.color.hairline, backgroundColor: t.color.surface }]} accessible accessibilityLiveRegion="polite">
           <View style={[styles.callBall, { backgroundColor: t.color.ball }]} />
           <Text style={{ ...t.fonts.quote, fontSize: 18, color: t.color.text }}>{newBalls ? UMPIRE.newBalls : UMPIRE.quiet}</Text>
@@ -210,8 +221,8 @@ export default function LiveMatch() {
       ) : null}
 
       <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
-        {recordVideo ? <View style={landscape ? { flex: 1.3 } : null}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
-        <View style={landscape ? { flex: 1 } : { flex: 1, justifyContent: 'flex-end' }}>{controls}</View>
+        {recordVideo ? <View style={landscape ? { flex: 1.3 } : { flexShrink: 1 }}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
+        <View style={landscape ? { flex: 1 } : { flexGrow: 1, justifyContent: 'flex-end' }}>{controls}</View>
       </View>
     </SafeAreaView>
   );

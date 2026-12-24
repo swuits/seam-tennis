@@ -79,7 +79,7 @@ jest.mock('expo-file-system', () => {
 import { DEFAULT_FORMAT } from '@/domain/types';
 import { flushRecording, freeIndex, noteIndex, registerRecording } from '@/lib/video/activeRecordings';
 import { recoverRecordings } from '@/lib/video/recovery';
-import { beginSegment, freeBytes, pendingOwners } from '@/lib/video/videoStore';
+import { beginSegment, freeBytes, lastStoredIndex, pendingOwners, saveSegment } from '@/lib/video/videoStore';
 import { useAppStore } from '@/store/useAppStore';
 /* eslint-enable import/first */
 
@@ -106,8 +106,35 @@ test('a part left in the camera cache by a crash returns to its match', async ()
   expect(await recoverRecordings()).toBe(1);
   expect(video(id)).toEqual([{ index: 2, uri: `file:///doc/videos/${id}/seg-2.mov`, offset: 120.4, duration: 40.3 }]);
   expect(mockFs.has('file:///cache/Camera/OTHER.mov')).toBe(true);
-  expect(await pendingOwners()).toEqual([]);
   expect(await recoverRecordings()).toBe(0);
+  expect(await pendingOwners()).toEqual([]);
+});
+
+test('one unreadable part does not cost the others, and is tried again', async () => {
+  const id = newMatch();
+  await beginSegment(id, { index: 0, offset: 0, startedAt: T0 });
+  await beginSegment(id, { index: 1, offset: 60, startedAt: T0 + 60_000 });
+  put(`file:///doc/videos/${id}/seg-0.mov`, PLAYABLE, T0, 60);
+  put(`file:///doc/videos/${id}/seg-1.mov`, PLAYABLE, T0 + 60_000, 60);
+  const bad = mockFs.get(`file:///doc/videos/${id}/seg-1.mov`)!;
+  const bytes = bad.bytes;
+  bad.bytes = { length: 8, slice: () => { throw new Error('unreadable'); } } as never;
+  expect(await recoverRecordings()).toBe(1);
+  expect(video(id).map((v) => v.index)).toEqual([0]);
+  bad.bytes = bytes;
+  expect(await recoverRecordings()).toBe(1);
+  expect(video(id).map((v) => v.index)).toEqual([0, 1]);
+});
+
+test('video already on the phone is never replaced, and keeps its number', async () => {
+  const old = 'file:///doc/videos/m9/seg-2.mov';
+  put(old, PLAYABLE, T0, 60);
+  expect(await lastStoredIndex('m9')).toBe(2);
+  expect(await lastStoredIndex('nothing')).toBe(-1);
+  put('file:///cache/Camera/NEW.mov', PLAYABLE, T0 + 90_000, 5);
+  const uri = await saveSegment('m9', 2, 'file:///cache/Camera/NEW.mov');
+  expect(uri).not.toBe(old);
+  expect(mockFs.has(old) && mockFs.has(uri)).toBe(true);
 });
 
 test('a part that was filed but never added to the match is added', async () => {
@@ -144,6 +171,8 @@ test('recovery leaves a match alone while it is being recorded, or when it is un
   expect(await recoverRecordings()).toBe(0);
   release();
   expect(await recoverRecordings()).toBe(1);
+  // Its entry goes once the match is seen to have the video.
+  expect(await recoverRecordings()).toBe(0);
   expect(await pendingOwners()).toEqual(['not-loaded']);
 });
 

@@ -5,10 +5,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { RecordedPart, RecordingLoop } from '@/domain/capture/recordingLoop';
-import { freeIndex, noteIndex, registerRecording } from '@/lib/video/activeRecordings';
+import { FLUSH_TIMEOUT_MS, freeIndex, noteIndex, registerRecording } from '@/lib/video/activeRecordings';
 import { onInterruption } from '@/lib/video/cameraControl';
 import { recoverRecordings } from '@/lib/video/recovery';
-import { beginSegment } from '@/lib/video/videoStore';
+import { beginSegment, lastStoredIndex } from '@/lib/video/videoStore';
 import { RecorderProps } from './types';
 
 /** The camera needs a moment to restart after the app returns; recording too early fails. */
@@ -61,6 +61,10 @@ export function useRecordingLoop(options: Options): boolean {
     let cancelled = false;
     recoverRecordings()
       .catch(() => 0)
+      // Whatever could not be recovered still holds its number.
+      .then(() => lastStoredIndex(ownerId))
+      .then((last) => noteIndex(ownerId, last))
+      .catch(() => undefined)
       .then(() => !cancelled && setCheckedOwner(ownerId));
     return () => {
       cancelled = true;
@@ -71,6 +75,8 @@ export function useRecordingLoop(options: Options): boolean {
     if (!ready) return;
     let usableFrom = PAUSES_IN_BACKGROUND && AppState.currentState === 'background' ? Number.POSITIVE_INFINITY : 0;
     let restart: ReturnType<typeof setTimeout> | undefined;
+    // iOS has taken the camera away. Starting a recording then can crash the app, so don't try.
+    let cameraTaken = false;
     const offsetOf = (at: number): number => (at - latest.current.clockStartMs) / 1000;
 
     // This loop keeps its own camera: after a reconnect the next loop gets a new one.
@@ -79,7 +85,7 @@ export function useRecordingLoop(options: Options): boolean {
 
     const created = new RecordingLoop<CapturedPart>(
       {
-        canRecord: () => Date.now() >= usableFrom && latest.current.hasRoom,
+        canRecord: () => Date.now() >= usableFrom && !cameraTaken && latest.current.hasRoom,
         record: async (index) => {
           const startedAt = Date.now();
           noteIndex(ownerId, index);
@@ -106,6 +112,7 @@ export function useRecordingLoop(options: Options): boolean {
         usableFrom = Number.POSITIVE_INFINITY;
         return;
       }
+      if (state === 'active') cameraTaken = false;
       if (state === 'active' && usableFrom === Number.POSITIVE_INFINITY) {
         usableFrom = Date.now() + CAMERA_RESTART_MS;
         restart = setTimeout(() => created.wake(), CAMERA_RESTART_MS);
@@ -113,7 +120,11 @@ export function useRecordingLoop(options: Options): boolean {
     });
 
     // A call or another app gave the camera back: carry on straight away.
-    const offInterruption = onInterruption((interrupted) => !interrupted && created.wake());
+    const offInterruption = onInterruption((interrupted, reason) => {
+      // A call only takes the microphone; the camera keeps filming.
+      cameraTaken = interrupted && reason !== 'call';
+      if (!interrupted) created.wake();
+    });
 
     return () => {
       sub.remove();
@@ -122,9 +133,12 @@ export function useRecordingLoop(options: Options): boolean {
       loop.current = null;
       replaced = true;
       latest.current.onStatus?.('idle');
-      void created.stop().finally(unregister);
-      // If the camera closed before handing over the last part, pick it up from disk.
-      setTimeout(() => recoverRecordings().catch(() => undefined), RECOVER_AFTER_MS);
+      const givenUp = new Promise<void>((resolve) => setTimeout(resolve, FLUSH_TIMEOUT_MS));
+      void Promise.race([created.stop(), givenUp]).finally(() => {
+        unregister();
+        // If the camera closed before handing over the last part, pick it up from disk.
+        setTimeout(() => recoverRecordings().catch(() => undefined), RECOVER_AFTER_MS);
+      });
     };
   }, [ready, ownerId]);
 

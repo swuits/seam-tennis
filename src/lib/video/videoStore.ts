@@ -4,7 +4,7 @@
  * cache purges. Layout: <documents>/videos/<ownerId>/seg-<index>.mp4
  */
 import { Directory, File, Paths } from 'expo-file-system';
-import { closestRecording, hasMovieIndex, JournalEntry, parseJournal, recoveredSegment } from '@/domain/capture/journal';
+import { hasMovieIndex, JournalEntry, parseJournal, recordingFor, recoveredSegment } from '@/domain/capture/journal';
 import { VideoSegment } from '@/domain/types';
 
 const root = (): Directory => new Directory(Paths.document, 'videos');
@@ -15,8 +15,9 @@ export async function saveSegment(ownerId: string, index: number, sourceUri: str
   const dir = ownerDir(ownerId);
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   const ext = sourceUri.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
-  const target = new File(dir, `seg-${index}.${ext}`);
-  if (target.exists) target.delete();
+  // Never replace video that is already there, even if the match doesn't know about it.
+  const usual = new File(dir, `seg-${index}.${ext}`);
+  const target = usual.exists ? new File(dir, `seg-${index}-${Date.now()}.${ext}`) : usual;
   const source = new File(sourceUri);
   // `move` is asynchronous: wait for it, and return where the file now lives. (Returning
   // `source.uri` straight away gave the old camera-cache path, so saved videos looked missing.)
@@ -116,22 +117,40 @@ async function isPlayable(file: File): Promise<boolean> {
  */
 export async function recoverPending(ownerId: string, known: readonly number[]): Promise<VideoSegment[]> {
   const out: VideoSegment[] = [];
-  const journals = filesIn(ownerDir(ownerId)).filter((f) => /seg-\d+\.json$/.test(f.uri));
-  for (const journal of journals) {
-    const entry = parseJournal(await journal.text());
-    if (entry && !known.includes(entry.index)) {
+  const journals: { file: File; entry: JournalEntry }[] = [];
+  for (const file of filesIn(ownerDir(ownerId)).filter((f) => /seg-\d+\.json$/.test(f.uri))) {
+    const entry = parseJournal(await file.text().catch(() => ''));
+    if (entry) journals.push({ file, entry });
+    else file.delete();
+  }
+  const entries = journals.map((j) => j.entry);
+  for (const { file: journal, entry } of journals) {
+    // The match has it: done with this entry. Recovered parts keep theirs until this is so.
+    if (known.includes(entry.index)) {
+      journal.delete();
+      continue;
+    }
+    try {
       const saved = ['mov', 'mp4'].map((ext) => new File(ownerDir(ownerId), `seg-${entry.index}.${ext}`)).find((f) => f.exists);
       const cached = filesIn(new Directory(Paths.cache, 'Camera')).filter((f) => /\.(mov|mp4)$/i.test(f.uri));
-      const file = saved ?? closestRecording(entry, cached, (f) => f.creationTime);
-      if (file && file.size > 0 && (await isPlayable(file))) {
-        const endedAt = file.modificationTime ?? entry.startedAt;
-        const uri = saved ? saved.uri : await saveSegment(ownerId, entry.index, file.uri);
-        out.push(recoveredSegment(entry, uri, endedAt));
+      const file = saved ?? recordingFor(entry, entries, cached, (f) => f.creationTime);
+      if (!file || file.size === 0 || !(await isPlayable(file))) {
+        journal.delete();
+        continue;
       }
+      const endedAt = file.modificationTime ?? entry.startedAt;
+      const uri = saved ? saved.uri : await saveSegment(ownerId, entry.index, file.uri);
+      out.push(recoveredSegment(entry, uri, endedAt));
+    } catch {
+      // This part can't be read or moved right now. Its entry stays, for the next try.
     }
-    journal.delete();
   }
   return out;
+}
+
+/** Highest part number with anything on this device, or -1. New parts must go after it. */
+export async function lastStoredIndex(ownerId: string): Promise<number> {
+  return Math.max(-1, ...filesIn(ownerDir(ownerId)).map((f) => Number(/seg-(\d+)[^/]*$/.exec(f.uri)?.[1] ?? -1)));
 }
 
 /** Free space for new video, bytes, or null when the device doesn't say. */

@@ -13,7 +13,8 @@ export type VoiceCommand =
   | { type: 'pause' }
   | { type: 'resume' }
   | { type: 'make' }
-  | { type: 'miss' };
+  | { type: 'miss' }
+  | { type: 'notAPoint' };
 
 export function normalise(raw: string): string {
   return raw
@@ -34,6 +35,8 @@ const UNDO = ['undo', 'take back', 'take that back', 'go back', 'scratch that', 
 const SCORE = ['whats the score', 'what is the score', 'score please', 'score'];
 const PAUSE = ['pause', 'stop listening'];
 const RESUME = ['resume', 'start listening'];
+/** Answers to "Who won the point?" when nobody did. Checked before "my point". */
+const NOT_A_POINT = ['not a point', 'no point', 'nobody', 'no one', 'ignore', 'warm up', 'skip'];
 const LET = ['let', 'play a let', 'replay the point', 'play two'];
 
 const ME = ['my point', 'mine', 'point me', 'point to me', 'point for me', 'i won', 'i win', 'got it', 'me'];
@@ -77,6 +80,7 @@ export function parseMatchCommand(raw: string, opponentName?: string): VoiceComm
   if (!text) return null;
   const shared = common(text);
   if (shared) return shared;
+  if (hasPhrase(text, NOT_A_POINT)) return { type: 'notAPoint' };
   if (hasPhrase(text, LET)) return { type: 'let' };
 
   const opp = opponentName ? normalise(opponentName) : '';

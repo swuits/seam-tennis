@@ -5,7 +5,7 @@
  */
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { hasRoomForVideo, healthNotice } from '@/domain/capture/health';
 import { availableQualities, CaptureQuality, MAX_PART_BYTES, PhoneState, planCapture, QUALITY } from '@/domain/capture/quality';
@@ -65,8 +65,9 @@ export function Recorder(props: RecorderProps) {
           await sleep(LENS_SETTLE_MS);
         }
         const plain = failures.current >= FAILURES_BEFORE_PLAIN;
-        const formats = plain ? null : cameraFormats(nextLens);
-        const plan = planCapture(quality, formats, state);
+        const formats = cameraFormats(nextLens);
+        // Set the plain format too: otherwise the camera would stay in the one that keeps failing.
+        const plan = planCapture(plain ? 'saver' : quality, formats, state);
         const formatSet = formats !== null && (await setFormat(nextLens, plan));
         const used = formatSet ? plan : planCapture('saver', null, state);
         fps.current = used.fps;
@@ -86,6 +87,14 @@ export function Recorder(props: RecorderProps) {
     [ownerId],
   );
   useRecordingLoop({ ...props, camera, hasRoom: hasRoomForVideo(phone), ready: recordVideo && ready });
+
+  // Layout effects are cleaned up while the camera view still exists; later, a stop goes nowhere.
+  useLayoutEffect(() => {
+    const ref = view;
+    return () => {
+      ref.current?.stopRecording();
+    };
+  }, []);
 
   useEffect(() => (recordVideo && ready ? startExposureControl(lens, () => fps.current) : undefined), [recordVideo, ready, lens]);
   useEffect(() => onInterruption((on, reason) => setInterruption(on ? reason : 'none')), []);
