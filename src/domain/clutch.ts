@@ -6,9 +6,13 @@
  * - Tiebreak points won.
  * - Set/match points converted and saved.
  * - Bounce-back: points won straight after losing one. A high number means short memory.
- * - Clutch index: share of pressure points won minus share of all points won. Positive means
- *   you raise your level when it matters.
+ * - Clutch index: pressure points won, minus what your other points predict, in percentage
+ *   points. The prediction allows for who served: most break points against you are on your
+ *   serve and most of yours are on theirs, so comparing with "all points" would be unfair.
+ * - Verdict: whether that gap is bigger than luck. A match has 10–40 pressure points, where ±10
+ *   is ordinary luck, so most single matches honestly say "unclear".
  */
+import { sumRatios, Z95 } from './analytics/confidence';
 import { replay } from './scoring';
 import { Ratio } from './stats';
 import { Match, otherSide, Side } from './types';
@@ -23,8 +27,45 @@ export interface ClutchStats {
   matchPointsSaved: Ratio;
   bounceBack: Ratio;
   allPoints: Ratio;
-  /** Pressure-point win share minus overall win share, in percentage points; null if too few. */
+  /** Pressure points won minus the share your other points predict, in percentage points; null if too few. */
   clutchIndex: number | null;
+  verdict: ClutchVerdict;
+  split: PressureSplit;
+}
+
+export type ClutchVerdict = 'rises' | 'fades' | 'steady' | 'unclear' | 'tooFew';
+
+/** Fewer pressure points than this say nothing. */
+const MIN_PRESSURE = 8;
+/** Gaps smaller than this are "steady" whatever the sample. */
+const STEADY_WITHIN = 5;
+
+/** One group of points: pressure and ordinary points won, split by who served. */
+export interface PressureSplit {
+  serve: { pressure: Ratio; other: Ratio };
+  receive: { pressure: Ratio; other: Ratio };
+}
+
+/** Compare pressure points with what the same player's ordinary points predict. */
+export function clutchFrom(split: PressureSplit): { clutchIndex: number | null; verdict: ClutchVerdict } {
+  const groups = [split.serve, split.receive].filter((g) => g.pressure.total > 0);
+  const n = groups.reduce((sum, g) => sum + g.pressure.total, 0);
+  if (n < MIN_PRESSURE) return { clutchIndex: null, verdict: 'tooFew' };
+  let expected = 0;
+  let variance = 0;
+  let won = 0;
+  groups.forEach(({ pressure, other }) => {
+    // One imaginary win and loss keep a short baseline away from an impossible 0% or 100%.
+    const p = (other.made + 1) / (other.total + 2);
+    won += pressure.made;
+    expected += p * pressure.total;
+    // Luck on the pressure points, plus uncertainty in the baseline itself.
+    variance += p * (1 - p) * (pressure.total + pressure.total ** 2 / (other.total + 2));
+  });
+  const clutchIndex = Math.round(((won - expected) / n) * 100);
+  if (Math.abs(clutchIndex) < STEADY_WITHIN) return { clutchIndex, verdict: 'steady' };
+  const z = (won - expected) / Math.sqrt(variance);
+  return { clutchIndex, verdict: z >= Z95 ? 'rises' : z <= -Z95 ? 'fades' : 'unclear' };
 }
 
 const r = (): Ratio => ({ made: 0, total: 0 });
@@ -43,7 +84,10 @@ export function computeClutch(match: Pick<Match, 'format' | 'firstServer' | 'poi
     bounceBack: r(),
     allPoints: r(),
     clutchIndex: null,
+    verdict: 'tooFew',
+    split: { serve: { pressure: r(), other: r() }, receive: { pressure: r(), other: r() } },
   };
+  let split = s.split;
   contexts.forEach((ctx, i) => {
     const won = match.points[ctx.index].winner === side;
     const before = i === 0 ? null : history[i - 1];
@@ -58,17 +102,29 @@ export function computeClutch(match: Pick<Match, 'format' | 'firstServer' | 'poi
     if (ctx.matchPointFor === side) s = { ...s, matchPointsConverted: add(s.matchPointsConverted, won) };
     if (ctx.matchPointFor === other) s = { ...s, matchPointsSaved: add(s.matchPointsSaved, won) };
     const pressure = deuce || ctx.isBreakPoint || ctx.inTiebreak || Boolean(ctx.setPointFor) || Boolean(ctx.matchPointFor);
+    const role = ctx.server === side ? 'serve' : 'receive';
+    const kind = pressure ? 'pressure' : 'other';
+    split = { ...split, [role]: { ...split[role], [kind]: add(split[role][kind], won) } };
     if (pressure) s = { ...s, pressurePoints: add(s.pressurePoints, won) };
     if (i > 0 && match.points[contexts[i - 1].index].winner !== side) s = { ...s, bounceBack: add(s.bounceBack, won) };
   });
-  const share = (x: Ratio) => x.made / x.total;
-  const clutchIndex = s.pressurePoints.total >= 8 && s.allPoints.total ? Math.round((share(s.pressurePoints) - share(s.allPoints)) * 100) : null;
-  return { ...s, clutchIndex };
+  return { ...s, split, ...clutchFrom(split) };
 }
 
-export function describeClutch(index: number | null): string {
-  if (index === null) return 'Play a few more big points to see how you handle pressure.';
-  if (index >= 5) return 'You raise your level on big points.';
-  if (index <= -5) return 'Big points slip away. Slow down between points: towel, breathe, pick a target.';
-  return 'Steady: you play big points like any other.';
+/** The same question over many matches, where there are enough big points to answer it. */
+export function careerClutch(all: readonly ClutchStats[]): { pressurePoints: Ratio; clutchIndex: number | null; verdict: ClutchVerdict } {
+  const total = (pick: (c: ClutchStats) => Ratio): Ratio => sumRatios(all.map(pick));
+  const split: PressureSplit = {
+    serve: { pressure: total((c) => c.split.serve.pressure), other: total((c) => c.split.serve.other) },
+    receive: { pressure: total((c) => c.split.receive.pressure), other: total((c) => c.split.receive.other) },
+  };
+  return { pressurePoints: total((c) => c.pressurePoints), ...clutchFrom(split) };
+}
+
+export function describeClutch(index: number | null, verdict: ClutchVerdict): string {
+  if (index === null || verdict === 'tooFew') return 'Play a few more big points to see how you handle pressure.';
+  if (verdict === 'rises') return 'You raise your level on big points.';
+  if (verdict === 'fades') return 'Big points slip away. Slow down between points: towel, breathe, pick a target.';
+  if (verdict === 'steady') return 'Steady: you play big points like any other.';
+  return `${index > 0 ? 'Better' : 'Worse'} than usual on big points, but by no more than luck would explain.`;
 }

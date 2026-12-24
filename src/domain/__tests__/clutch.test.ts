@@ -1,4 +1,4 @@
-import { computeClutch, describeClutch } from '@/domain/clutch';
+import { careerClutch, clutchFrom, computeClutch, describeClutch } from '@/domain/clutch';
 import { DEFAULT_FORMAT, Point, Side } from '@/domain/types';
 
 const pts = (seq: string): Point[] => [...seq].map((c, i) => ({ id: `p${i}`, winner: (c === 'm' ? 'me' : 'opp') as Side }));
@@ -31,8 +31,17 @@ test('set and match points, tiebreak points, clutch index', () => {
 });
 
 test('descriptions', () => {
-  expect(describeClutch(null)).toMatch(/few more/);
-  expect(describeClutch(9)).toMatch(/raise/);
-  expect(describeClutch(-9)).toMatch(/slip/);
-  expect(describeClutch(0)).toMatch(/Steady/);
+  expect(describeClutch(null, 'tooFew')).toMatch(/few more/);
+  expect(describeClutch(19, 'rises')).toMatch(/raise/);
+  expect(describeClutch(-19, 'fades')).toMatch(/slip/);
+  expect(describeClutch(0, 'steady')).toMatch(/Steady/);
+  expect(describeClutch(-9, 'unclear')).toMatch(/^Worse than usual/);
+});
+
+test('many matches together can show what one cannot', () => {
+  const split = (pressure: number) => ({ serve: { pressure: { made: pressure, total: 20 }, other: { made: 60, total: 100 } }, receive: { pressure: { made: 0, total: 0 }, other: { made: 0, total: 0 } } });
+  const one = { ...computeClutch({ ...base, points: [] }), split: split(15), pressurePoints: { made: 15, total: 20 } };
+  expect(clutchFrom(one.split).verdict).toBe('unclear');
+  expect(careerClutch(Array(6).fill(one))).toEqual({ pressurePoints: { made: 90, total: 120 }, clutchIndex: 15, verdict: 'rises' });
+  expect(clutchFrom(split(2)).verdict).toBe('fades');
 });
