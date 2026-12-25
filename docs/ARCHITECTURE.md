@@ -99,7 +99,7 @@ Platform files use the `.web.ts(x)` suffix and share a typed interface (`compone
 | Module | Kind | What it does |
 |---|---|---|
 | `src/domain/lore.ts` | pure | Ball-change schedule (ITF 7/9), match and career stamps, surfaces, umpire microcopy, daily "from the chair" notes |
-| `src/domain/rating.ts` | pure | Seam rating: Elo weighted by share of games won, opponents rated by the same matches |
+| `src/domain/keepUps.ts` | pure | The keep-ups game on Home: how long each flight lasts and what a tap does |
 | `src/domain/clutch.ts` | pure | Pressure, deuce, tiebreak, set/match points, bounce-back and clutch index |
 | `src/domain/weather.ts` | pure | Open-Meteo URL, response validation (zod), wind/heat read-outs |
 | `src/domain/liveScore.ts` | pure | Lock-screen summary of a match (sets, game, status line, short names) |

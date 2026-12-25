@@ -1,4 +1,4 @@
-/** Tiny line chart for a rating history; the last point gets a yellow dot. */
+/** Tiny line chart for how a number changes over time; the last point gets a yellow dot. */
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '@/theme';
 

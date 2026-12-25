@@ -8,8 +8,6 @@ import { computeStats, formatPct, headToHead, Ratio } from '@/domain/stats';
 import { selectMatches, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { displayLine } from '@/theme/tokens';
-import { computeRating, matchupNote, START_RATING } from '@/domain/rating';
-import { Eyebrow, Numeral } from '@/components/ui/Type';
 
 const sum = (rs: Ratio[]): Ratio => rs.reduce((a, r) => ({ made: a.made + r.made, total: a.total + r.total }), { made: 0, total: 0 });
 
@@ -21,8 +19,6 @@ export default function Opponent() {
   const matches = useMemo(() => all.filter((m) => m.opponentId === id), [all, id]);
   const h = useMemo(() => headToHead(matches), [matches]);
   const stats = useMemo(() => matches.map((m) => computeStats(m)), [matches]);
-  const rating = useMemo(() => computeRating(all), [all]);
-  const theirs = rating.opponents[id] ?? START_RATING;
 
   if (!opponent) return <Screen title="Not found">{null}</Screen>;
   const rows = [
@@ -43,20 +39,6 @@ export default function Opponent() {
         <Text style={[t.type.small, { color: t.color.onInk, opacity: 0.85 }]}>
           Sets {h.setsWon}–{h.setsLost} · {h.played} finished match{h.played === 1 ? '' : 'es'}
         </Text>
-      </Card>
-
-      <Card style={{ marginTop: 12 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <View accessible accessibilityLabel={`Your rating ${rating.rating}`}>
-            <Eyebrow>You</Eyebrow>
-            <Numeral value={rating.rating.toLocaleString()} size={30} />
-          </View>
-          <View accessible accessibilityLabel={`${opponent.name}'s rating ${theirs}`} style={{ alignItems: 'flex-end' }}>
-            <Eyebrow>{opponent.name}</Eyebrow>
-            <Numeral value={theirs.toLocaleString()} size={30} />
-          </View>
-        </View>
-        <Text style={[t.type.small, { marginTop: 8 }]}>{matchupNote(rating.rating, theirs)}</Text>
       </Card>
 
       <Section title="Your numbers">

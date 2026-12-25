@@ -62,6 +62,8 @@ export interface Settings {
   wifiOnlyUploads: boolean;
   /** The surface the app is painted in until a match says otherwise. Unset: your last match's. */
   court?: NonNullable<Match['surface']>;
+  /** Most hits in a row at keep-ups, the game on Home. Unset until you play. */
+  keepUpsBest?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -28,7 +28,6 @@ test.describe('home', () => {
     await openAsPlayer(page, '/');
     for (const [name, url] of [
       [/^Won against Carlos/, /\/match\/won$/],
-      [/^Seam rating/, /\/profile$/],
       [/^1 wins, 1 losses/, /\/matches$/],
       ['Practice drills', /\/practice$/],
       ['Import a recording', /\/match\/import$/],

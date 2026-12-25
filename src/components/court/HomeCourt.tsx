@@ -1,6 +1,6 @@
 /**
- * Home is a court. Each part of it is a place to go: your last match at the far end, your rating
- * and record in the far service boxes, practice and matches in the near ones, and the ball
+ * Home is a court. Each part of it is a place to go: your last match at the far end, a game
+ * of keep-ups and your record in the far service boxes, practice and videos in the near ones, and the ball
  * waiting on your baseline to start a match. The tramlines fill up with the week's goals.
  */
 import { router, useIsFocused } from "expo-router";
@@ -29,13 +29,11 @@ import { openMatch, spokenMatch } from "@/components/match/MatchRow";
 import { MatchPoster } from "@/components/poster/MatchPoster";
 import { PulseDot, Rise } from "@/components/ui/Motion";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { Odometer } from "@/components/ui/Type";
 import { Box, courtPlan } from "@/domain/courtPlan";
 import { fitSize } from "@/domain/letters";
 import { greeting, SURFACES } from "@/domain/lore";
 import { resultOf, setLine } from "@/domain/posterArt";
 import { playStreak, weeklyProgress, winLossRecord } from "@/domain/practice";
-import { computeRating } from "@/domain/rating";
 import { Match } from "@/domain/types";
 import { dayName } from "@/domain/when";
 import { launchDelay } from "@/lib/launchClock";
@@ -45,6 +43,7 @@ import { springs } from "@/theme/motion";
 import { courtPaint, CourtSurface } from "@/theme/tokens";
 import { useShallow } from "zustand/react/shallow";
 import { CourtBackdrop, Net } from "./CourtBackdrop";
+import { KeepUps } from "./KeepUps";
 
 /** From here on there is room to hang posters beside the court. */
 const WIDE = 960;
@@ -282,7 +281,6 @@ function Boxes({ plan, matches }: { plan: Plan; matches: Match[] }) {
     [goals, matches, sessions],
   );
   const record = useMemo(() => winLossRecord(matches), [matches]);
-  const { rating } = useMemo(() => computeRating(matches), [matches]);
   const live = matches.find((m) => m.status === "live" && m.points.length > 0);
   const last = live ?? matches.find((m) => m.points.length > 0);
 
@@ -337,15 +335,11 @@ function Boxes({ plan, matches }: { plan: Plan; matches: Match[] }) {
         <LastMatch match={last} live={Boolean(live)} width={right - left - 24} height={farService - court.y} />
       </Zone>
 
-      <Zone
+      <KeepUps
         index={2}
+        size={number}
         box={{ x: left, y: farService, width: half, height: net - farService }}
-        label={`Seam rating ${rating}. Open your profile.`}
-        onPress={() => router.push("/profile")}
-      >
-        <Odometer value={rating} size={number} />
-        <Text style={small}>Rating</Text>
-      </Zone>
+      />
       <Zone
         index={3}
         box={{ x: centre, y: farService, width: half, height: net - farService }}

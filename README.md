@@ -32,7 +32,7 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 | 🎯 | **Weekly goals & streaks** | Minutes on court, matches per week and first-serve target. |
 | 🔒 | **Live score on the Lock Screen** | While you score, the match sits on the Lock Screen and in the Dynamic Island (iOS Live Activity via Expo Widgets). |
 | 🌬️ | **Court conditions** | Logs temperature and wind when a match starts (Open-Meteo, no key), with a coach's read: "Windy. Shorter toss, more margin." |
-| 📈 | **Seam rating** | A personal Elo weighted by games won, like UTR. Opponents get rated too, with an expected split before you play them. |
+| 🎾 | **Keep-ups** | A tiny game in a service box on Home: tap each time the ball drops. It gets quicker, and your best stays on the court. |
 | 🧊 | **Clutch stats** | Pressure points, deuce points, tiebreak points, set and match points converted or saved, bounce-back rate and a clutch index. |
 | 🏷️ | **Stamps** | Bagels, breadsticks, golden sets, love holds, comebacks, saved match points, the surfaces, and a Career Slam. |
 | 🎾 | **"New balls, please"** | Called at the right games (after 7, then every 9), never at the start of a tiebreak. |

@@ -10,7 +10,7 @@ Accuracy claims need a measurement first: see [AUTOSCORE-ACCURACY.md](AUTOSCORE-
   serve speed, placement map, review overlay
 - Auto-scoring from video, and importing a match filmed earlier
 - On-court onboarding: phone placement and a first match point, after an animated opening
-- "Centre Court Editorial" design, Lock Screen score, Seam rating, clutch stats, stamps
+- "Centre Court Editorial" design, Lock Screen score, clutch stats, stamps
 
 ## Now
 

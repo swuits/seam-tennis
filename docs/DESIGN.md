@@ -29,7 +29,7 @@ The five directions this one was picked from are in `design/directions`.
 - **Flat and loud.** Solid colours, thick rules, nearly square corners (4 to 12 pt). No soft card
   shadows, no hairline boxes. Colour comes in whole blocks: `<InkTheme ink="sun">` prints a
   component on a poster ink and fixes its text colours with it.
-- **One big thing per screen.** The score, the poster or the rating. No small caps labels above
+- **One big thing per screen.** The score, the poster or your record. No small caps labels above
   headings; a heading says it by itself.
 - **Motion explains.** The ball flies to whoever serves next. Lines draw themselves. Posters swing
   onto the wall. All springs, `transform` and `opacity`, and nothing ever blocks a tap.
@@ -45,6 +45,8 @@ The five directions this one was picked from are in `design/directions`.
 - Picking a surface on Home eases the paint over 0.7 s, and your next match starts on it.
 - The tramlines are progress bars: minutes this week on the left, first serves on the right.
 - Dark mode is a night session: the same paint, 42% darker. High contrast is white lines on black.
+- One service box is **keep-ups** (`court/KeepUps.tsx`, rules in `domain/keepUps.ts`): tap as the ball
+  drops to keep it up. Each hit makes the next one quicker, swinging early misses, and your best stays.
 - On screens 960 pt and wider, your latest posters hang beside the court.
 
 ## The poster
@@ -156,7 +158,7 @@ and on every court, 7:1 in high contrast.
 | `Button`, `HoldButton` | `ui/` | The face sinks onto its lip on touch-down; ending a match takes a hold. |
 | `Odometer`, `FlipTile` | `ui/Type.tsx`, `ui/Motion.tsx` | Rolling digits; split-flap set scores. |
 | `SeamBall` | `brand/SeamBall.tsx` | The logo as a ball that can turn in 3D. |
-| `Stamp`, `Ticket`, `Scorecard`, `Sparkline` | `tennis/` | Achievements, tickets whose barcode is the match, the umpire's slip, rating history. |
+| `Stamp`, `Ticket`, `Scorecard`, `Sparkline` | `tennis/` | Achievements, tickets whose barcode is the match, the umpire's slip, a number over time. |
 
 ## Tennis details (all in `src/domain/lore.ts`)
 

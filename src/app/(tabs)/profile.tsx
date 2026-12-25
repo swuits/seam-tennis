@@ -2,11 +2,9 @@ import { useShallow } from "zustand/react/shallow";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Sparkline } from "@/components/tennis/Sparkline";
 import { Stamp } from "@/components/tennis/Stamp";
 import { Em, Eyebrow, Numeral } from "@/components/ui/Type";
 import { careerStamps, StampId, STAMPS } from "@/domain/lore";
-import { computeRating } from "@/domain/rating";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Controls";
 import { Card, Screen, Section } from "@/components/ui/Screen";
@@ -42,7 +40,7 @@ export default function Profile() {
   const sessions = useAppStore(useShallow(selectSessions));
   const record = winLossRecord(matches);
   const myName = useAppStore((s) => s.settings.myName);
-  const rating = useMemo(() => computeRating(matches), [matches]);
+  const keepUps = useAppStore((s) => s.settings.keepUpsBest ?? 0);
   const stamps = useMemo(() => careerStamps(matches), [matches]);
   const earned = new Map(stamps.map((x) => [x.id, x.count]));
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -91,11 +89,11 @@ export default function Profile() {
       }
     >
       <InkTheme ink="sun">
-        <RatingCard
-          rating={rating}
+        <RecordCard
           record={record}
           matches={matches.length}
           sessions={sessions.length}
+          keepUps={keepUps}
         />
       </InkTheme>
 
@@ -238,46 +236,32 @@ export default function Profile() {
   );
 }
 
-function RatingCard({
-  rating,
+function RecordCard({
   record,
   matches,
   sessions,
+  keepUps,
 }: {
-  rating: ReturnType<typeof computeRating>;
   record: ReturnType<typeof winLossRecord>;
   matches: number;
   sessions: number;
+  keepUps: number;
 }) {
   const t = useTheme();
   return (
     <Card style={{ marginTop: 16, padding: 20 }}>
-      <View style={styles.ratingHead}>
-        <View>
-          <Eyebrow>Seam rating</Eyebrow>
-          <Numeral
-            value={rating.rating.toLocaleString()}
-            size={56}
-            style={{ marginTop: 4 }}
-          />
-        </View>
-        <Sparkline
-          values={[1500, ...rating.history.map((h) => h.rating)]}
-          width={120}
-          height={48}
-        />
+      <View
+        accessible
+        accessibilityLabel={`${record.wins} wins, ${record.losses} losses`}
+      >
+        <Numeral value={`${record.wins}–${record.losses}`} size={72} />
+        <Text style={t.type.bodyStrong}>Won–lost</Text>
       </View>
-      <Text style={[t.type.small, { marginTop: 6 }]}>
-        Elo, weighted by games won (like UTR). Everyone starts at 1,500.
-        {rating.history.length
-          ? ` Peak ${rating.peak.toLocaleString()}.`
-          : " Finish a match to get rated."}
-      </Text>
       <View style={[styles.kpis, { borderTopColor: t.color.hairline }]}>
         {[
           { label: "Matches", value: String(matches) },
-          { label: "Record", value: `${record.wins}–${record.losses}` },
-          { label: "Sessions", value: String(sessions) },
+          { label: "Practices", value: String(sessions) },
+          { label: "Keep-ups", value: String(keepUps) },
         ].map((k) => (
           <View
             key={k.label}
@@ -295,11 +279,6 @@ function RatingCard({
 }
 
 const styles = StyleSheet.create({
-  ratingHead: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-  },
   kpis: {
     flexDirection: "row",
     marginTop: 16,
