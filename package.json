@@ -91,6 +91,7 @@
       "!**/__tests__/**",
       "!src/lib/video/**",
       "!src/lib/useVoiceCommands.ts",
+      "!src/lib/pageMotion*.ts",
       "!src/lib/supabase.ts",
       "!api/_lib/deps.ts"
     ],

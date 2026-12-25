@@ -9,6 +9,7 @@
  * Every config honours the OS "Reduce Motion" setting (ReduceMotion.System): springs
  * jump straight to their end value and entering animations become cross-fades.
  */
+import type { Animated } from "react-native";
 import {
   FadeIn,
   FadeOut,
@@ -90,5 +91,12 @@ export const listLayout = LinearTransition.springify(380)
 /** The step you leave gives way at once. */
 export const pageOut = FadeOut.duration(110).reduceMotion(ReduceMotion.System);
 
-/** Switching tabs: a quick cross-fade, like the system apps. */
-export const TAB_FADE_MS = 180;
+/** Switching tabs on a phone: the next one glides in from the side you're heading to. */
+export const TAB_MOVE = { animation: "spring" as const, config: { stiffness: 320, damping: 36, mass: 1, overshootClamping: true } };
+const TAB_SHIFT = 48;
+export const tabScene = ({ current }: { current: { progress: Animated.Value } }) => ({
+  sceneStyle: {
+    opacity: current.progress.interpolate({ inputRange: [-1, -0.4, 0, 0.4, 1], outputRange: [0, 0, 1, 0, 0] }),
+    transform: [{ translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-TAB_SHIFT, 0, TAB_SHIFT] }) }],
+  },
+});

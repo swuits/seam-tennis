@@ -25,6 +25,7 @@ import { deleteOwner } from '@/lib/video/videoStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { INK } from '@/theme/tokens';
+import { Later } from '@/components/ui/Later';
 import { formatDate } from '@/components/match/MatchRow';
 
 export default function MatchSummary() {
@@ -141,6 +142,7 @@ export default function MatchSummary() {
         </Section>
       ) : null}
 
+      <Later>
       <Section title="Momentum">
         <MomentumChart momentum={stats.momentum} names={names} setBreaks={setBreaks} />
       </Section>
@@ -234,6 +236,7 @@ export default function MatchSummary() {
         {match.opponentId ? <Button label={`Head to head vs ${match.opponentName}`} variant="secondary" onPress={() => router.push(`/opponent/${match.opponentId}`)} /> : null}
         <HoldButton label="Hold to delete match" a11yLabel="Delete match" tone="danger" onConfirm={del} />
       </View>
+      </Later>
     </Screen>
   );
 }

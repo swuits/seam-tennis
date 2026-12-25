@@ -3,6 +3,7 @@
  * included, so what you see is exactly what gets shared.
  */
 import { Ref, useId } from 'react';
+import { View } from 'react-native';
 import Svg, { G, Rect, Text as SvgText } from 'react-native-svg';
 import { POSTER, posterSpec, SCORE_TRACKING, TITLE_TRACKING } from '@/domain/posterArt';
 import { Match } from '@/domain/types';
@@ -11,6 +12,9 @@ import { family, poster as C } from '@/theme/tokens';
 import { Art, titleInk } from './Art';
 
 const { width: W, height: H, margin, band } = POSTER;
+
+/** Marks the poster in the browser's page, so it can fly to the next one (lib/pageMotion). */
+const hungAs = (id: string): object => ({ dataSet: { poster: id } });
 
 /** `framed` draws an edge, for posters whose white strip would run into a white page. */
 export function MatchPoster({ match, width, framed, ref }: { match: Match; width: number; framed?: boolean; ref?: Ref<Svg> }) {
@@ -24,6 +28,7 @@ export function MatchPoster({ match, width, framed, ref }: { match: Match; width
   const frame = t.isHighContrast ? C.white : framed && !t.isDark ? C.ink : null;
   const top = 30 + first.size * 0.68;
   return (
+    <View {...hungAs(match.id)}>
     <Svg ref={ref} width={width} height={(width * H) / W} viewBox={`0 0 ${W} ${H}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <G transform={spec.mirrored ? `translate(${W} 0) scale(-1 1)` : undefined}>
         <Art art={spec.art} tilt={spec.tilt} shift={spec.shift} id={id} />
@@ -43,5 +48,6 @@ export function MatchPoster({ match, width, framed, ref }: { match: Match; width
       </SvgText>
       {frame ? <Rect x={edge / 2} y={edge / 2} width={W - edge} height={H - edge} fill="none" stroke={frame} strokeWidth={edge} /> : null}
     </Svg>
+    </View>
   );
 }

@@ -1,22 +1,29 @@
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
+import { HeaderBackButton } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Launch } from "@/components/brand/Launch";
+import { pageLayout } from "@/components/ui/PageLayout";
 import { AuthProvider } from "@/lib/auth";
+import { browserMovesPages, installPageMotion } from "@/lib/pageMotion";
 import { prepareSounds } from "@/lib/sounds";
 import { AutoSync } from "@/features/sync/AutoSync";
 import { useAppStore } from "@/store/useAppStore";
 import { ThemeProvider, useTheme } from "@/theme";
 import { fontFiles } from "@/theme/tokens";
 
+const isReduced = (): boolean =>
+  useAppStore.getState().settings.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function Navigator() {
   const t = useTheme();
+  useEffect(() => installPageMotion(isReduced), []);
   const header = {
     headerStyle: { backgroundColor: t.color.bg },
     headerTintColor: t.color.text,
@@ -31,17 +38,25 @@ function Navigator() {
         ? ("ios_from_right" as const)
         : ("default" as const),
     fullScreenGestureEnabled: true,
+    // In a browser the header's own back button would skip the page transition.
+    ...(browserMovesPages
+      ? {
+          headerLeft: ({ canGoBack, ...props }: { canGoBack?: boolean }) =>
+            canGoBack ? <HeaderBackButton {...props} onPress={() => router.back()} /> : null,
+        }
+      : null),
   };
   // In a browser the page shows past the app's edges when you overscroll, and tints its toolbar.
   useEffect(() => {
     if (Platform.OS !== "web") return;
+    document.documentElement.style.backgroundColor = t.color.bg;
     document.body.style.backgroundColor = t.color.bg;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.color.bg);
   }, [t.color.bg]);
   return (
     <>
       <StatusBar style={t.isDark ? "light" : "dark"} />
-      <Stack screenOptions={header}>
+      <Stack screenOptions={header} screenLayout={pageLayout}>
         <Stack.Screen
           name="(tabs)"
           options={{ headerShown: false, title: "Seam" }}

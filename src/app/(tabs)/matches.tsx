@@ -13,6 +13,7 @@ import { MatchPoster } from "@/components/poster/MatchPoster";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Controls";
 import { Enter } from "@/components/ui/Enter";
+import { useLanded } from "@/components/ui/Later";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { PAGE_GUTTER, PAGE_WIDTH, Screen, Section } from "@/components/ui/Screen";
 import { chairNote } from "@/domain/lore";
@@ -34,6 +35,8 @@ const FILTERS: { value: Filter; label: string }[] = [
 const GAP = 16;
 /** Each poster is a drawing: hang a wall's worth at a time. */
 const PER_WALL = 13;
+/** What a phone shows before you scroll; the rest go up when the page has landed. */
+const FIRST_SEEN = 3;
 /** Rival cards cycle through the poster inks; each pair reads at 4.5:1 or better. */
 const RIVAL_INKS = [
   { bg: poster.sun, fg: poster.ink },
@@ -53,6 +56,7 @@ export default function Matches() {
   const myName = useAppStore((s) => s.settings.myName);
   const [filter, setFilter] = useState<Filter>("all");
   const [hung, setHung] = useState(PER_WALL);
+  const landed = useLanded();
   const { width } = useWindowDimensions();
 
   const wall = useMemo(
@@ -145,7 +149,7 @@ export default function Matches() {
             </View>
           ) : null}
           {wall
-            .slice(columns === 3 ? 3 : 1, hung)
+            .slice(columns === 3 ? 3 : 1, landed ? hung : FIRST_SEEN)
             .map((_, i) => hang(i + (columns === 3 ? 3 : 1), small))}
         </View>
       ) : (

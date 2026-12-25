@@ -37,7 +37,12 @@
       "backgroundColor": "#FFFFFF"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
       "expo-video",
       "expo-font",
       "expo-sharing",

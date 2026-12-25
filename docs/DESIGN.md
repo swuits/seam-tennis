@@ -77,6 +77,31 @@ The placement step is a true perspective view (`domain/courtView.ts`), not a dra
 phone shows what a 70° camera 9 m behind the baseline would see. "Good" starts where the far
 baseline clears the top of the net, at about 2.5 m.
 
+## Moving between pages
+
+| From, to | What moves |
+|---|---|
+| The wall, a match | The poster you tapped flies into its match page, and back to its place on the wall |
+| One level deeper, and back | The page slides in from the right over the old one, which sinks back; the reverse on Back |
+| New match, Import, Account | Comes up like a sheet, drops away again |
+| Tab to tab | Both shift the way you are heading; the tab bar stays still |
+| Onto the court to score | The court comes towards you |
+| Any of these with Reduce Motion | A 160 ms fade |
+
+In a browser this is `lib/pageMotion.web.ts`: the View Transitions API keeps a picture of the old
+page while the next one is built, then both move on the compositor. It covers `router`, the header's
+back button and the browser's own Back and Forward; screens need no code for it. On iOS and Android
+the native stack moves pages and only the tabs are ours (`tabScene`). What keeps it smooth:
+
+- **The page is complete before it moves.** All page code is in the first download (`asyncRoutes` is
+  off in app.json), since a page fetched on first visit slid in empty.
+- **Nothing out of view is built first.** Put long sections in `<Later>`; they are added on landing.
+- **No blurred shadow on a moving page.** It cost Firefox two frames in three.
+- **No `exiting` animation on long lists in a browser.** Each row plays it when the page goes: 200
+  points froze the app for 1.7 s.
+- **Nobody waits.** Browsers make a moving page untouchable, so a touch finishes the transition at
+  once and the tap goes to what is under the finger.
+
 ## Sound (`lib/sounds.ts`, `domain/sounds.ts`)
 
 Seam doesn't talk. It plays short, warm tones from Google's Material set ([credits](../assets/sounds/CREDITS.md)).

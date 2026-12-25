@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import {
   Platform,
   StyleProp,
@@ -21,6 +21,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { arrivesWithPage } from "@/lib/pageMotion";
 import { useTheme } from "@/theme";
 import { arrivals, springs } from "@/theme/motion";
 import { useScrollChrome } from "./ScrollChrome";
@@ -129,10 +130,12 @@ export function Screen({
       {right}
     </Animated.View>
   ) : null;
-  const Content = animateIn ? Enter : View;
+  // A page that is carried in by a transition is already moving; a second entrance would blur it.
+  const [enters] = useState(() => animateIn && !arrivesWithPage());
+  const Content = enters ? Enter : View;
   const inner = (
     <Content
-      {...(animateIn ? { arrival: arrivals.screen } : null)}
+      {...(enters ? { arrival: arrivals.screen } : null)}
       style={[styles.content, contentStyle]}
     >
       {header}

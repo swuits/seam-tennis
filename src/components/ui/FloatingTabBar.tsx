@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { buzz } from '@/lib/feedback';
+import { headedTo, movePage } from '@/lib/pageMotion';
 import { PaperTheme, useTheme } from '@/theme';
 import { springs } from '@/theme/motion';
 import { useScrollChrome } from './ScrollChrome';
@@ -34,6 +35,11 @@ const MENU: { label: string; detail: string; icon: IconName; href: string; testI
   { label: 'Import a recording', detail: 'Pick a video, Seam keeps the score', icon: 'film', href: '/match/import', testID: 'menu-import' },
 ];
 
+const pathOfTab = (name: string): string => (name === 'index' ? '/' : `/${name}`);
+const MENU_FOLD_MS = 240;
+/** Its own layer in the browser's page transitions, so it holds still while pages move under it. */
+const STAYS = Platform.OS === 'web' ? ({ viewTransitionName: 'seam-tabs' } as object) : null;
+
 type Props = BottomTabBarProps & { meta: Record<string, TabMeta> };
 
 export function FloatingTabBar(props: Props) {
@@ -48,6 +54,9 @@ function Bar({ state, descriptors, navigateToTab, insets, meta }: Props) {
   const t = useTheme();
   const chrome = useScrollChrome();
   const [open, setOpen] = useState(false);
+  /** Still on screen while it folds away. */
+  const [showing, setShowing] = useState(false);
+  if (open && !showing) setShowing(true);
   const [layouts, setLayouts] = useState<Record<number, { x: number; w: number }>>({});
   const pillX = useSharedValue(0);
   const pillW = useSharedValue(0);
@@ -69,6 +78,9 @@ function Bar({ state, descriptors, navigateToTab, insets, meta }: Props) {
 
   useEffect(() => {
     menu.set(withSpring(open ? 1 : 0, open ? springs.lively : springs.snappy));
+    if (open) return;
+    const gone = setTimeout(() => setShowing(false), MENU_FOLD_MS);
+    return () => clearTimeout(gone);
   }, [open, menu]);
 
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: pillX.value }], width: pillW.value }));
@@ -97,14 +109,14 @@ function Bar({ state, descriptors, navigateToTab, insets, meta }: Props) {
 
   return (
     <>
-      {open ? (
-        <Animated.View style={[StyleSheet.absoluteFill, scrim]}>
+      {showing ? (
+        <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, scrim]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={[StyleSheet.absoluteFill, { backgroundColor: t.color.scrim }]} onPress={() => setOpen(false)} />
         </Animated.View>
       ) : null}
-      <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
-        {open ? (
-          <Animated.View accessibilityViewIsModal style={[styles.menu, t.isDark || t.isHighContrast ? null : styles.shadow, sheet]}>
+      <View pointerEvents="box-none" style={[styles.wrap, STAYS, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
+        {showing ? (
+          <Animated.View pointerEvents={open ? 'auto' : 'none'} accessibilityViewIsModal={open} style={[styles.menu, t.isDark || t.isHighContrast ? null : styles.shadow, sheet]}>
             {surface(10)}
             <Text style={[t.type.label, { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4 }]}>New</Text>
             {MENU.map((item) => (
@@ -147,9 +159,11 @@ function Bar({ state, descriptors, navigateToTab, insets, meta }: Props) {
                   accessibilityState={{ selected: focused }}
                   aria-selected={focused}
                   onPress={() => {
-                    if (!focused) {
+                    // With quick taps the bar is a step behind: compare with where we are going.
+                    const path = pathOfTab(route.name);
+                    if (path !== (headedTo() ?? pathOfTab(state.routes[state.index].name))) {
                       buzz('select');
-                      navigateToTab(route.key);
+                      movePage(() => navigateToTab(route.key), path);
                     }
                   }}
                   style={[styles.tab, { paddingHorizontal: narrow ? 12 : 16, minHeight: Math.max(t.minTouch, 48) }]}

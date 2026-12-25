@@ -13,6 +13,7 @@ import { posterSpec } from '@/domain/posterArt';
 import { replay } from '@/domain/scoring';
 import { Match } from '@/domain/types';
 import { turningPoint } from '@/domain/winChance';
+import { arrivesWithPage } from '@/lib/pageMotion';
 import { useTheme } from '@/theme';
 import { MatchPoster } from './MatchPoster';
 import { PointMosaic } from './PointMosaic';
@@ -38,6 +39,8 @@ export function MatchHero({ match }: { match: Match }) {
     return { turn: point, context: point ? replay(match.format, match.firstServer, match.points).contexts[point.index] : null, spec: posterSpec(match) };
   }, [match]);
   const names = { me: match.myName, opp: match.opponentName };
+  // Flown in from the page before, the poster is already here.
+  const [Poster] = useState(() => (arrivesWithPage() ? View : Rise));
   const count = match.points.length;
 
   const share = async (): Promise<void> => {
@@ -54,12 +57,12 @@ export function MatchHero({ match }: { match: Match }) {
 
   return (
     <View style={beside ? styles.beside : { marginHorizontal: -PAGE_GUTTER }}>
-      <Rise index={0}>
+      <Poster>
         <View accessible accessibilityRole="header" accessibilityLabel={`vs ${names.opp}`}>
           <MatchPoster ref={sheet} match={match} width={posterWidth} framed={beside} />
         </View>
         <Text style={styles.spoken}>{spec.description}</Text>
-      </Rise>
+      </Poster>
       {count ? (
         <View style={{ width: mosaicWidth }}>
           <PointMosaic winners={match.points.map((p) => p.winner)} turn={turn?.index ?? null} width={mosaicWidth} label={`All ${count} points in order`} />
