@@ -4,13 +4,13 @@
  * the moment you touch.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FocusEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { SeamMark } from '@/components/brand/SeamMark';
 import { Rise } from '@/components/ui/Motion';
 import { Box, scatter } from '@/domain/courtPlan';
 import { fitSize } from '@/domain/letters';
-import { flightMs, judgeSwing, LATE_MS } from '@/domain/keepUps';
+import { flightMs, judgeSwing, keepUpsLayout, LATE_MS } from '@/domain/keepUps';
 import { announceScore, buzz } from '@/lib/feedback';
 import { launchDelay } from '@/lib/launchClock';
 import { playSound } from '@/lib/sounds';
@@ -18,7 +18,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 
 const EDGE = 14;
-const NOTE_LINE = 20;
+export const NOTE_LINE = 20;
 /** How long the result stays before the box shows your best again. */
 const RESULT_MS = 2200;
 
@@ -26,6 +26,9 @@ const RESULT_MS = 2200;
 const move = (to: number, duration: number, easing = Easing.linear) => withTiming(to, { duration, easing, reduceMotion: ReduceMotion.Never });
 const rise = Easing.out(Easing.quad);
 const drop = Easing.in(Easing.quad);
+
+/** Only the keyboard needs an outline: a click already knows where it is. */
+const byKeyboard = (e: FocusEvent): boolean => Platform.OS === 'web' && (e.target as unknown as Element).matches(':focus-visible');
 
 type Phase = 'ready' | 'playing' | 'over' | 'record';
 
@@ -43,13 +46,11 @@ export function KeepUps({ box, size: largest, index }: { box: Box; size: number;
   const height = useSharedValue(0);
   const across = useSharedValue(1);
   const turn = useSharedValue(0);
-  // The ball bounces beside the count, with the line of words as its floor, so it covers neither.
-  const size = Math.round(Math.min(38, box.width * 0.27));
-  const showing = phase === 'ready' ? (best ?? 0) : hits;
-  const figure = Math.floor(fitSize(String(showing), 'SeamScore', box.width - 2 * EDGE - size - 6, largest));
   const line = Math.round(largest * 1.14);
-  const floor = (box.height - line - NOTE_LINE) / 2 + NOTE_LINE + 6;
-  const roof = box.height - floor - size - 8;
+  const { ball: size, lift, floor, roof } = keepUpsLayout(box, line + NOTE_LINE);
+  const showing = phase === 'ready' ? (best ?? 0) : hits;
+  // It stays in the right half, and the count makes room for it.
+  const figure = Math.floor(fitSize(String(showing), 'SeamScore', box.width - 2 * EDGE - size - 6, largest));
   const span = Math.max(0, box.width / 2 - size - EDGE);
   const ball = useAnimatedStyle(() => ({
     transform: [{ translateX: -span * (1 - across.value) }, { translateY: -roof * height.value }, { rotate: `${turn.value}deg` }],
@@ -121,7 +122,7 @@ export function KeepUps({ box, size: largest, index }: { box: Box; size: number;
       accessibilityLabel={`Keep-ups, a small game. ${best ? `Your best is ${best}. ` : ''}Tap each time the ball drops to keep it in the air.`}
       onPressIn={pressIn}
       onPress={press}
-      onFocus={() => setFocused(true)}
+      onFocus={(e) => setFocused(byKeyboard(e))}
       onBlur={() => setFocused(false)}
       style={({ hovered }: { pressed: boolean; hovered?: boolean }) => ({
         position: 'absolute',
@@ -131,14 +132,14 @@ export function KeepUps({ box, size: largest, index }: { box: Box; size: number;
         height: box.height,
         backgroundColor: hovered && !playing ? 'rgba(255,255,255,0.08)' : 'transparent',
         borderColor: '#FFFFFF',
-        borderWidth: focused && !playing && Platform.OS === 'web' ? 6 : 0,
+        borderWidth: focused && !playing ? 6 : 0,
       })}
     >
-      <Rise index={index} style={styles.inside}>
+      <Rise index={index} style={[styles.inside, { paddingBottom: 2 * lift }]}>
         <Text testID="keep-ups-count" style={[t.type.numeral, { fontSize: figure, lineHeight: line }]}>
           {showing}
         </Text>
-        <Text style={{ ...t.fonts.bodyBold, fontSize: 16, lineHeight: NOTE_LINE, color: t.color.text }}>{note}</Text>
+        <Text numberOfLines={1} style={{ ...t.fonts.bodyBold, fontSize: 16, lineHeight: NOTE_LINE, color: t.color.text }}>{note}</Text>
       </Rise>
       <View pointerEvents="none" style={[styles.ball, { bottom: floor }]}>
         <Animated.View style={ball}>
@@ -150,6 +151,6 @@ export function KeepUps({ box, size: largest, index }: { box: Box; size: number;
 }
 
 const styles = StyleSheet.create({
-  inside: { flex: 1, justifyContent: 'center', paddingHorizontal: EDGE },
+  inside: { flex: 1, justifyContent: 'center', paddingLeft: EDGE, paddingRight: 2 },
   ball: { position: 'absolute', right: EDGE },
 });
