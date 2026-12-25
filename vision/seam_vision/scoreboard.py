@@ -139,9 +139,19 @@ def player_name(text: str) -> Optional[str]:
     return max(words, key=len) if words else None
 
 
+NAME_WORD = re.compile(r"^(\d{1,2}|[A-Z][A-Za-z'\-\.]*)$")
+
+
+def looks_like_name(text: str) -> bool:
+    """A scoreboard row's name text: 'SABALENKA', '8 ANISIMOVA USA', 'Firstname Lastname' (TV
+    graphics and apps such as SwingVision). Up to four words, each a seed number or capitalised."""
+    words = text.split()
+    return 1 <= len(words) <= 4 and all(NAME_WORD.match(w) for w in words) and player_name(text) is not None
+
+
 def _row_pairs(texts: list[ocr.Text]) -> list[tuple[ocr.Text, ocr.Text, str, str]]:
     named = [(t, player_name(t.text)) for t in texts]
-    named = [(t, n) for t, n in named if n and t.text.upper() == t.text]
+    named = [(t, n) for t, n in named if n and looks_like_name(t.text)]
     out = []
     for a, na in named:
         for b, nb in named:
@@ -206,6 +216,15 @@ def locate(path: str, max_frames: int = 400) -> Optional[Layout]:
     y1 = min(WORK_H, int((y_bot + pad) * WORK_H))
     ys = [int(np.mean([t.cy for t in tops]) * WORK_H), int(np.mean([t.cy for t in bots]) * WORK_H)]
     right = max(_bug_right_edge(f, x0, ys) for f, _, _ in entries if f is not None)
+    # Boxes that aren't navy or white (an app's translucent grey, say) defeat the colour test:
+    # also extend to the furthest score text read on the two rows.
+    band = (y_top - pad / WORK_H * 0, y_bot)
+    for f, _, _ in entries:
+        if f is None:
+            continue
+        for tx in ocr.recognize(f):
+            if band[0] - 0.01 <= tx.cy <= band[1] + 0.01 and tx.x * WORK_W > x0 and ocr_chars(tx.text) and not player_name(tx.text):
+                right = max(right, int((tx.x + tx.w) * WORK_W) + 4)
     width = right - x0
     x1 = min(WORK_W, int(right + 0.25 * width))  # room for a points box that comes and goes
     split = int((np.mean([t.y + t.h for t in tops]) + np.mean([t.y for t in bots])) / 2 * WORK_H) - y0
@@ -265,7 +284,8 @@ def _on_navy(rgb: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
     x0, x1 = max(0, x - pad), min(rgb.shape[1], x + w + pad)
     ring = np.concatenate([rgb[y0:y1, x0 : x0 + 2].reshape(-1, 3), rgb[y0:y1, x1 - 2 : x1].reshape(-1, 3)])
     b, g, r = (float(np.median(ring[:, c])) for c in range(3))
-    return max(b, g, r) < 150 and b >= r
+    # Dark navy (TV) or dark neutral grey (apps); not the court or a crowd behind the graphic.
+    return max(b, g, r) < 150 and b >= r - 15
 
 
 def row_glyphs(row: np.ndarray, x_from: int) -> Row:
@@ -331,7 +351,16 @@ def label_from_ocr(glyphs: list[Glyph], texts: list[ocr.Text], ry0: float, ry1: 
     glyph x is in crop pixels, so text boxes are scaled by the crop width `crop_w`.
     """
     for t in texts:
-        if not (ry0 <= t.cy <= ry1) or player_name(t.text):
+        if not (ry0 <= t.cy <= ry1):
+            continue
+        if player_name(t.text):
+            # The name and the score read as one line ("Jane Player • 6 1 0 3"): the score is
+            # what follows the last word of the name; it labels the row's glyphs if the count fits.
+            tail = re.split(r"[A-Za-z][A-Za-z'\-\.]+", t.text)[-1]
+            chars = ocr_chars(tail)
+            if chars and len(chars) == len(glyphs):
+                for gl, c in zip(glyphs, chars):
+                    gl.label = c
             continue
         chars = ocr_chars(t.text)
         if not chars:
@@ -429,14 +458,23 @@ class GlyphModel:
             return [gl.label or "?" for gl in glyphs]
         q = np.stack([gl.vec for gl in glyphs])
         sims = q @ self.vecs.T
+        labels = np.array(self.labels)
+        classes = sorted(set(self.labels))
+        masks = [labels == c for c in classes]
         out = []
         for i in range(len(glyphs)):
-            idx = np.argsort(-sims[i])[: self.k]
-            if sims[i, idx[0]] < 1 - self.reject:
+            if sims[i].max() < 1 - self.reject:
                 out.append("?")
                 continue
-            c = Counter(self.labels[j] for j in idx)
-            out.append(c.most_common(1)[0][0])
+            # Class-balanced: each character is scored by its own few closest examples, so a
+            # rare digit (a 9 seen ten times) isn't outvoted by a common one (500 zeros).
+            best, best_score = "?", -1.0
+            for c, m in zip(classes, masks):
+                top = np.sort(sims[i][m])[-min(3, int(m.sum())) :]
+                score = float(top.mean())
+                if score > best_score:
+                    best, best_score = c, score
+            out.append(best)
         return out
 
 

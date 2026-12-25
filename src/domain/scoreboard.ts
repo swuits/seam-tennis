@@ -89,6 +89,14 @@ export function displayRows(state: ScoreState, format: MatchFormat): [string[], 
   return [row('me'), row('opp')];
 }
 
+/** The "0 games, then points" way of showing a match tiebreak. */
+function matchTiebreakAlt(state: ScoreState): [string[], string[]] {
+  const done = state.sets.filter((x) => x.winner);
+  const tb = state.sets[state.sets.length - 1].tiebreak ?? { me: 0, opp: 0 };
+  const row = (side: Side): string[] => [...done.map((x) => String(x[side])), '0', String(tb[side])];
+  return [row('me'), row('opp')];
+}
+
 // ── reading ↔ state cost ─────────────────────────────────────────────────────
 
 const MISS = 1; // a token on the box the reading missed (most common error)
@@ -142,6 +150,9 @@ const PRUNE_ABOVE_BEST = 80;
 /** The box can hide for a while (replays, changeovers); allow one extra point per this many seconds. */
 const SEC_PER_HIDDEN_POINT = 25;
 const MAX_POINTS_PER_STEP = 4;
+/** How far ahead a clean reading may pull the decoder in one go, and how clean it must be. */
+const MAX_CATCH_UP = 7;
+const CATCH_UP_EXACT = 0.5;
 
 const keyOf = (s: ScoreState): string =>
   `${s.sets.map((x) => `${x.me}.${x.opp}.${x.winner ?? ''}.${x.tiebreak ? `${x.tiebreak.me}.${x.tiebreak.opp}` : ''}`).join('|')}/${s.game.me}.${s.game.opp}/${s.inTiebreak ? 1 : 0}/${s.winner ?? ''}`;
@@ -182,7 +193,7 @@ function steps(samples: readonly ScoreboardSample[]): Step[] {
 interface Memo {
   format: MatchFormat;
   key: WeakMap<ScoreState, string>;
-  shown: Map<string, { top: string[]; bot: string[]; serverRow: Row; over: boolean }>;
+  shown: Map<string, { top: string[]; bot: string[]; serverRow: Row; over: boolean; fresh: boolean; mtb: [string[], string[]] | null }>;
   next: Map<string, { state: ScoreState; won: Row[] }[]>;
   rows: Map<string, number>;
 }
@@ -214,10 +225,19 @@ function readingCost(m: Memo, state: ScoreState, step: Step): number {
   let shown = m.shown.get(key);
   if (!shown) {
     const [top, bot] = displayRows(state, m.format);
-    shown = { top, bot, serverRow: ROW[currentServer(state)], over: Boolean(state.winner) };
+    // Some scoreboards (apps such as SwingVision) show "0 0" for points at the start of a game
+    // where TV graphics show nothing: both styles are fine.
+    const fresh = !state.winner && !state.inTiebreak && state.game.me + state.game.opp === 0;
+    // A match tiebreak is shown either as the set's score (TV) or as a "0" games column followed
+    // by the tiebreak points (apps such as SwingVision).
+    const cur = state.sets[state.sets.length - 1];
+    const mtb = !state.winner && cur?.isMatchTiebreak ? matchTiebreakAlt(state) : null;
+    shown = { top, bot, serverRow: ROW[currentServer(state)], over: Boolean(state.winner), fresh, mtb };
     m.shown.set(key, shown);
   }
   let c = memoRowCost(m, step.top, shown.top) + memoRowCost(m, step.bot, shown.bot);
+  if (shown.fresh) c = Math.min(c, memoRowCost(m, step.top, [...shown.top, '0']) + memoRowCost(m, step.bot, [...shown.bot, '0']));
+  if (shown.mtb) c = Math.min(c, memoRowCost(m, step.top, shown.mtb[0]) + memoRowCost(m, step.bot, shown.mtb[1]));
   if (step.serving !== null && !shown.over && shown.serverRow !== step.serving) c += SERVE_ICON_MISMATCH;
   return c;
 }
@@ -259,7 +279,7 @@ function decodeWith(stepsIn: Step[], format: MatchFormat, firstServerRow: Row): 
     const dt = step.t - lastUsefulT;
     const maxPts = Math.min(MAX_POINTS_PER_STEP, 1 + Math.floor(dt / SEC_PER_HIDDEN_POINT));
     const best = new Map<string, Node>();
-    const candidates = beam.map((node) => successors(m, node.state, i === 0 ? MAX_POINTS_PER_STEP : maxPts));
+    let candidates = beam.map((node) => successors(m, node.state, i === 0 ? MAX_POINTS_PER_STEP : maxPts));
     // Judge outliers against the scores that are actually plausible right now, not against
     // every long shot still in the beam (one of those can match anything).
     let minRaw = Infinity;
@@ -267,6 +287,17 @@ function decodeWith(stepsIn: Step[], format: MatchFormat, firstServerRow: Row): 
     candidates.forEach((cs, ni) => {
       if (beam[ni].cost <= plausible) cs.forEach(({ state }) => (minRaw = Math.min(minRaw, readingCost(m, state, step))));
     });
+    // Fallen behind? If a clean reading is a few points ahead of every plausible score (points
+    // were missed while the box was garbled), catch up rather than ignore the board for good.
+    if (minRaw > OUTLIER_COST && maxPts < MAX_CATCH_UP) {
+      const wider = beam.map((node) => (node.cost <= plausible ? successors(m, node.state, MAX_CATCH_UP) : [{ state: node.state, won: [] as Row[] }]));
+      let widerMin = Infinity;
+      wider.forEach((cs) => cs.forEach(({ state }) => (widerMin = Math.min(widerMin, readingCost(m, state, step)))));
+      if (widerMin <= CATCH_UP_EXACT) {
+        candidates = wider;
+        minRaw = widerMin;
+      }
+    }
     const outlier = minRaw > OUTLIER_COST;
     const weight = Math.min(step.weight, MAX_WEIGHT);
     if (!outlier) lastUsefulT = step.t + step.weight - 1;

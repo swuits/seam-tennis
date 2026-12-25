@@ -15,6 +15,14 @@ def test_player_name_strips_seed_and_country() -> None:
     assert sb.player_name("15 30") is None
 
 
+def test_looks_like_name_accepts_tv_and_app_scoreboards() -> None:
+    assert sb.looks_like_name("1 SABALENKA")
+    assert sb.looks_like_name("8 ANISIMOVA USA")
+    assert sb.looks_like_name("Jane Player")
+    assert not sb.looks_like_name("6 3 40")
+    assert not sb.looks_like_name("Topspin Forehand 41 MPH and more words")
+
+
 def test_ocr_chars_keeps_only_score_characters() -> None:
     assert sb.ocr_chars("→30") == ["3", "0"]
     assert sb.ocr_chars("AD") == ["A", "D"]
@@ -113,3 +121,10 @@ def test_commentary_segments_keep_time_and_text_and_drop_repeats() -> None:
         {"start": 4.0, "text": "Double fault."},
     ]
     assert segments_out(segs, offset=100) == [{"t": 101.0, "text": "Ace!"}, {"t": 104.0, "text": "Double fault."}]
+
+
+def test_label_from_ocr_uses_the_score_after_a_name() -> None:
+    gl = [_glyph(200), _glyph(230), _glyph(260), _glyph(290)]
+    text = sb.ocr.Text("Jane Player • 6 1 0 3", 1.0, 0.05, 0.6, 0.9, 0.3)
+    sb.label_from_ocr(gl, [text], 0.5, 1.0, 400)
+    assert [g.label for g in gl] == ["6", "1", "0", "3"]

@@ -211,6 +211,62 @@ describe('decodeScoreboard', () => {
     expect(d.points[1]).toMatchObject({ lastBefore: 12, seenAt: 30, confirmed: true });
   });
 
+  it('reads app-style boards: "0 0" at the start of a game and a match tiebreak shown as "0" then points', () => {
+    const format: MatchFormat = { ...DEFAULT_FORMAT, bestOf: 3, finalSet: 'matchTiebreak' };
+    // 6-2 to me, 1-6 to opp, then the match tiebreak 10-4 to me.
+    const set = (winner: Side, loser: Side, w: number, l: number): Side[] => {
+      const out: Side[] = [];
+      for (let g = 0; g < w + l; g++) out.push(...Array<Side>(4).fill(g < l * 2 && g % 2 === 1 ? loser : winner));
+      return out;
+    };
+    const truth: Side[] = [...set('me', 'opp', 6, 2), ...set('opp', 'me', 6, 1), ...Array<Side>(4).fill('opp'), ...Array<Side>(10).fill('me')];
+    let st = initialState(format, 'me');
+    const samples: ScoreboardSample[] = [];
+    let t = 0;
+    const app = (s: ScoreState): [string[], string[]] => {
+      const [a, b] = displayRows(s, format);
+      const cur = s.sets[s.sets.length - 1];
+      if (!s.winner && cur.isMatchTiebreak) {
+        const done = s.sets.filter((x) => x.winner);
+        return (['me', 'opp'] as Side[]).map((side) => [...done.map((x) => String(x[side])), '0', String(cur.tiebreak?.[side] ?? 0)]) as [string[], string[]];
+      }
+      if (!s.winner && s.game.me + s.game.opp === 0) return [[...a, '0'], [...b, '0']];
+      return [a, b];
+    };
+    truth.forEach((w) => {
+      if (st.winner) return;
+      const [a, b] = app(st);
+      for (let k = 0; k < 6; k++) samples.push([t++, a, b, null]);
+      st = applyPoint(st, format, w);
+    });
+    const d = decodeScoreboard({ samples }, format, { videoEnd: t + 60 })!;
+    const played = truth.slice(0, d.points.length);
+    expect(d.complete).toBe(true);
+    expect(d.points.map((p) => p.winnerRow)).toEqual(played.map((w) => (w === 'me' ? 0 : 1)));
+  });
+
+  it('catches up when clean readings are several points ahead of what it decoded', () => {
+    // Garbled readings for a whole game (the decoder can't follow), then the box reads cleanly
+    // again only seconds later: it must jump forward instead of ignoring the board from then on.
+    const truth: Side[] = ['me', 'me', 'me', 'me', 'opp', 'opp', 'me', 'opp', 'opp', 'opp'];
+    let st = initialState(DEFAULT_FORMAT, 'me');
+    const samples: ScoreboardSample[] = [];
+    let t = 0;
+    truth.forEach((w, i) => {
+      const [a, b] = displayRows(st, DEFAULT_FORMAT);
+      for (let k = 0; k < 4; k++) samples.push([t++, i >= 4 && i < 8 ? ['7', '?'] : a, i >= 4 && i < 8 ? ['9'] : b, null]);
+      st = applyPoint(st, DEFAULT_FORMAT, w);
+    });
+    const [a, b] = displayRows(st, DEFAULT_FORMAT);
+    for (let k = 0; k < 6; k++) samples.push([t++, a, b, null]);
+    const d = decodeScoreboard({ samples }, DEFAULT_FORMAT)!;
+    expect(d.points).toHaveLength(truth.length);
+    // Who won the hidden points individually can't be known, but the score must end up right.
+    const sides = d.points.map((p) => (p.winnerRow === 0 ? 'me' : 'opp') as Side);
+    const end = sides.reduce((s2, w) => applyPoint(s2, DEFAULT_FORMAT, w), initialState(DEFAULT_FORMAT, 'me'));
+    expect(displayRows(end, DEFAULT_FORMAT)).toEqual(displayRows(st, DEFAULT_FORMAT));
+  });
+
   it('returns null when there is nothing to decode', () => {
     expect(decodeScoreboard({ samples: [] }, DEFAULT_FORMAT)).toBeNull();
   });
