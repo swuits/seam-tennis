@@ -38,6 +38,21 @@ test.describe('keep-ups, the game on Home', () => {
     await expect(box).toHaveAccessibleName(/Your best is 4/);
   });
 
+  test('the ball drops all the way to the net and rests clear of the words', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(viewport);
+      await openAsPlayer(page, '/');
+      await page.waitForTimeout(2600); // the opening, and the ball's hello
+      const box = (await page.getByTestId('keep-ups').boundingBox())!;
+      const ball = (await page.getByTestId('keep-ups').locator('svg').boundingBox())!;
+      const words = (await page.getByTestId('keep-ups').getByText('Tap the ball').boundingBox())!;
+      const gap = box.y + box.height - (ball.y + ball.height);
+      expect(gap).toBeGreaterThan(3);
+      expect(gap).toBeLessThan(12);
+      expect(words.y + words.height).toBeLessThanOrEqual(ball.y + 1);
+    }
+  });
+
   test('swinging too early misses', async ({ page }) => {
     await openAsPlayer(page, '/');
     await play(page, 3, 0.3);
@@ -51,6 +66,8 @@ test.describe('keep-ups, the game on Home', () => {
     await box.click();
     await expect(box).toContainText('Keep it up');
     await expect(box).toContainText('Best 0');
+    // A click leaves no outline behind; the keyboard gets one.
+    await expect(box).toHaveCSS('border-top-width', '0px');
     await box.focus();
     await page.keyboard.press('Enter');
     await expect(box).toContainText('Keep it up');

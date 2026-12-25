@@ -30,6 +30,7 @@ import { MatchPoster } from "@/components/poster/MatchPoster";
 import { PulseDot, Rise } from "@/components/ui/Motion";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Box, courtPlan } from "@/domain/courtPlan";
+import { keepUpsLayout } from "@/domain/keepUps";
 import { fitSize } from "@/domain/letters";
 import { greeting, SURFACES } from "@/domain/lore";
 import { resultOf, setLine } from "@/domain/posterArt";
@@ -43,7 +44,7 @@ import { springs } from "@/theme/motion";
 import { courtPaint, CourtSurface } from "@/theme/tokens";
 import { useShallow } from "zustand/react/shallow";
 import { CourtBackdrop, Net } from "./CourtBackdrop";
-import { KeepUps } from "./KeepUps";
+import { KeepUps, NOTE_LINE } from "./KeepUps";
 
 /** From here on there is room to hang posters beside the court. */
 const WIDE = 960;
@@ -221,6 +222,7 @@ function Zone({
   index,
   testID,
   centred,
+  lift = 0,
   still,
 }: {
   box: Box;
@@ -230,12 +232,14 @@ function Zone({
   index: number;
   testID?: string;
   centred?: boolean;
+  /** Moves the content up by this much. */
+  lift?: number;
   /** Holds its place from the first frame: the opening's ball is flying to it. */
   still?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   const { x: left, y: top, width, height } = box;
-  const inside = [styles.zone, centred ? styles.zoneCentred : null];
+  const inside = [styles.zone, centred ? styles.zoneCentred : null, { paddingBottom: 2 * lift }];
   return (
     <Pressable
       testID={testID}
@@ -289,6 +293,8 @@ function Boxes({ plan, matches }: { plan: Plan; matches: Match[] }) {
   const base = court.y + court.height;
   const wins = `${record.wins}–${record.losses}`;
   const number = Math.min(56, half * 0.38);
+  // Won–lost keeps level with the game beside it.
+  const { lift } = keepUpsLayout({ width: half, height: net - farService }, Math.round(number * 1.14) + NOTE_LINE);
   const small = { ...t.fonts.bodyBold, fontSize: 16, lineHeight: 20, color: t.color.text };
   const linkSize = Math.floor(fitSize("Practice", "SeamScore", half - 26, 32));
   const link = {
@@ -342,6 +348,7 @@ function Boxes({ plan, matches }: { plan: Plan; matches: Match[] }) {
       />
       <Zone
         index={3}
+        lift={lift}
         box={{ x: centre, y: farService, width: half, height: net - farService }}
         label={`${record.wins} wins, ${record.losses} losses. Open your matches.`}
         onPress={() => router.push("/matches")}
