@@ -13,10 +13,11 @@
  *
  * Sides: "near" = camera end (court y > 0), "far" = the other end.
  */
+import { scoreBroadcast } from './broadcast';
 import { segmentPoints } from './detection/points';
 import { currentServer, replay } from './scoring';
 import { MatchFormat, Point, PointOutcome, ServeResult, Side, otherSide } from './types';
-import { LineCall, rallyCall, serveCall, VisionBounce } from './vision';
+import { LineCall, rallyCall, serveCall, VisionBounce, VisionResult } from './vision';
 
 export type End = 'near' | 'far';
 export const otherEnd = (e: End): End => (e === 'near' ? 'far' : 'near');
@@ -35,6 +36,7 @@ export type AutoMethod =
   | 'winner' // last ball landed in and was not returned
   | 'doubleBounce'
   | 'noBounce' // last ball never seen landing: best guess, last hitter wins
+  | 'scoreboard' // read from the broadcast's on-screen score (domain/broadcast.ts)
   | 'unknown';
 
 export interface PointInference {
@@ -183,6 +185,8 @@ export interface AutoScoreResult {
   myStartEnd: End;
   /** Indexes of points worth a human check. */
   needsReview: number[];
+  /** Set when the score came from a TV scoreboard: the names on it and who is on which row. */
+  broadcast?: { names?: [string, string]; rows: Record<0 | 1, Side>; complete: boolean };
 }
 
 export interface AutoScoreInput {
@@ -216,9 +220,18 @@ export function rallyWindowsFrom(hits: readonly number[], views?: readonly [numb
 
 export function autoScore(
   input: AutoScoreInput,
-  vision: { bounces: VisionBounce[]; shots?: VisionShot[]; hits: number[]; views?: [number, number][] },
+  vision: { bounces: VisionBounce[]; shots?: VisionShot[]; hits: number[]; views?: [number, number][] } & Partial<Pick<VisionResult, 'scoreboard' | 'speedboard' | 'duration'>>,
   idFor: (i: number) => string,
 ): AutoScoreResult {
+  // A broadcast prints the score on screen: when it can be read, it beats any ball tracking.
+  // (Existing timed points mean the user scored it already; that path compares, not replaces.)
+  if (!input.windows?.length) {
+    const tv = scoreBroadcast(input, vision, idFor);
+    if (tv) {
+      const myStartEnd: End = 'near';
+      return { points: tv.points, myStartEnd, needsReview: tv.needsReview, broadcast: { names: vision.scoreboard?.names, rows: tv.rows, complete: tv.decode.complete } };
+    }
+  }
   const bounces = [...vision.bounces].sort((a, b) => a.t - b.t);
   const shots = [...(vision.shots ?? vision.hits.map((t) => ({ t, side: null })))].sort((a, b) => a.t - b.t);
   const windows = input.windows?.length ? input.windows : rallyWindowsFrom(vision.hits, vision.views);
@@ -287,6 +300,7 @@ export const describeMethod = (m: AutoMethod, winnerName: string, loserName: str
     winner: `${winnerName} hit a winner`,
     doubleBounce: `${loserName} didn't reach it`,
     noBounce: `Best guess: ${winnerName} hit last`,
+    scoreboard: `${winnerName} won it on the scoreboard`,
     unknown: 'Not enough was seen',
   })[m];
 

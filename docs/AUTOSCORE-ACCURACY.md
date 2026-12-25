@@ -12,7 +12,9 @@ complete match, and how to repeat the test.
   (135 points: winner, serve in or out, aces, double faults).
 - **Point times:** the chart has no timestamps, so the broadcast scoreboard was read once a second
   with macOS text recognition, and each charted score was matched to the moment it appeared
-  (128 of 135 points timed). This is only used to *grade* Seam; the scorer never sees it.
+  (128 of 135 points timed). This was used only to *grade* the ball-tracking scorer, which never
+  saw it. Since v0.9 Seam reads the scoreboard itself, from the video, as any user's import would.
+  Its points then line up one-to-one with the chart, and each is compared in order.
 - **What Seam was told:** only what a user types when importing: best of 3, and who served
   first. No rally times, no score, no hints.
 
@@ -25,11 +27,61 @@ Two grades are reported:
 
 ## Results
 
-**Short version: on TV broadcast footage, auto-scoring is not reliable yet.** It finds almost every
-point, but it picks the right winner only a little more often than a coin would. Treat an
-imported broadcast as a draft to check, not a final score.
+**Short version: on TV broadcasts Seam now reads the match off the screen. It gets every point
+and the exact score, and nearly every serve.** Phone recordings have no scoreboard, so they
+still rely on ball tracking (older table below).
 
-### Full match, 135 points (December 2026)
+### Full match, 135 points, read from the broadcast (v0.9 worker, December 2026)
+
+| | Actual | Seam |
+|---|---|---|
+| Final score | 6-3 7-6(3) | **6-3 7-6(3)** |
+| Points found | 135 | **135** |
+| Winner of each point | — | **135 of 135 (100%)** |
+| Games won, and who won each game | 13–9 | **13–9, every game right** |
+| Points won | 76–59 | **76–59** |
+| Break points won | 5/6 – 4/7 | **5/6 – 4/7** |
+| Return points won | 34/66 – 27/69 | **34/66 – 27/69** |
+| First serve, second serve or double fault, per point | — | **127 of 135 (94%)** |
+| 1st serves in | 45/69 – 38/66 (65%–58%) | 46/69 – 37/66 (67%–56%) |
+| 1st serve points won | 27/45 – 22/38 | 29/46 – 20/37 |
+| 2nd serve points won | 15/24 – 10/28 | 13/23 – 12/29 |
+| Double faults | 2–7 | 2–6 (8 of 9 found, none invented) |
+| Aces | 1–4 | **0–0: not solved yet** |
+
+Seam was told only the format and who served first. Nothing it used came from the chart.
+
+**How:**
+1. **The scoreboard.** The worker finds the score box (two stacked rows of player names) and reads
+   it once a second. Text recognition drops lone digits, so the digits come from a small reader
+   trained on the broadcast's own font, using frames where Apple's text recognition got a token
+   right as examples.
+2. **Decoding.** The readings are decoded against the rules of tennis: the most likely sequence of
+   real scores that explains all of them. Dropped digits, stray glyphs, and other graphics covering
+   the box (a seeded-player panel once added two phantom points) don't move it. The final point is
+   never shown, because the box disappears at match point, so it is inferred when the video runs
+   on without the box while one player holds match point.
+3. **Serve speeds.** The stadium's radar display changes once per serve, faults included. Each
+   reading is placed in the point its serve belongs to. After a double fault the broadcast cuts to
+   replays, so the second serve's speed shows up only after the score has changed. Replays also put
+   old speeds back on the board, and those are filtered out. A lone reading far below the player's
+   usual second-serve speed means the fault went unseen.
+4. **Double faults.** A second serve the server lost, with no reply heard and either an immediate
+   camera cut or a score change within 3 seconds. A rally, even a one-shot return winner, stays on
+   the main camera for longer.
+
+**What's still wrong.**
+- **Aces.** An ace and a return the receiver just touched look and sound the same at 480p: the
+  ball is found in only about a third of frames, and broadcast audio rarely picks up the return.
+  The commentary is transcribed on-device and checked for "ace", but in this match the
+  commentators never said it.
+- **Serves.** 8 points have the wrong serve type, mostly a misread or a missed speed reading.
+
+The next step for aces is ball tracking on the 1080p version of the video.
+
+### Ball tracking only (no scoreboard: what a phone recording gets)
+
+#### Full match, 135 points, ball tracking (v0.7/v0.8 worker)
 
 | | Actual | Seam (v0.7 worker) | Seam (v0.8 worker) |
 |---|---|---|---|

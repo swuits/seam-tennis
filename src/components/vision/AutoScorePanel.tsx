@@ -126,7 +126,9 @@ export function AutoScorePanel({ match, result }: { match: Match; result: Vision
         <Text style={t.type.label}>Resulting score</Text>
         <Text style={{ ...t.fonts.display, fontSize: 22, color: t.color.text, fontVariant: ['tabular-nums'] }}>{scoreLine(preview, match.format)}</Text>
         <Text style={t.type.small}>
-          You started at the {proposal.myStartEnd === 'near' ? 'camera' : 'far'} end (worked out from the first serve).
+          {proposal.broadcast
+            ? `Read from the TV scoreboard${proposal.broadcast.names ? ` (${proposal.broadcast.names.join(' v ')})` : ''}, point by point${proposal.broadcast.complete ? '' : '. The video ends before the match does'}.`
+            : `You started at the ${proposal.myStartEnd === 'near' ? 'camera' : 'far'} end (worked out from the first serve).`}
         </Text>
       </View>
       <Button

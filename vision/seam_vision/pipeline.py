@@ -12,6 +12,7 @@ video of any size; court positions are metres from the centre of the net.
 from __future__ import annotations
 
 import math
+import sys
 import time
 from typing import Callable, Iterator, Optional
 
@@ -24,7 +25,7 @@ from .geometry import HALF_LENGTH, apply_h, ref_to_metres_matrix, rally_call
 
 PLAYERS_FPS = 5.0
 MAX_SHOT_SEC = 2.5
-VERSION = 1
+VERSION = 2  # 2: broadcast scoreboard + serve-speed readings
 
 Progress = Callable[[float, str], None]
 
@@ -262,12 +263,47 @@ def _frame_windows(windows: Optional[list[tuple[float, float]]], fps: float, tot
     return [m for m in merged if m[1] > m[0]]
 
 
+def _shift(xs: list, offset: float) -> list:
+    return [[round(x[0] + offset, 2), *x[1:]] for x in xs]
+
+
+def read_broadcast(path: str, offset: float = 0.0, duration: float = 0.0, say: Optional[Progress] = None) -> dict:
+    """The TV scoreboard and serve-speed display, when the video has them (a broadcast does; a
+    phone recording doesn't, and both come back None). Never fails the analysis: text recognition
+    needs macOS, and any error just means no readings."""
+    from . import commentary, scoreboard, speedboard
+
+    out: dict = {"scoreboard": None, "speedboard": None, "commentary": None}
+    note = say or (lambda p, m: None)
+    try:
+        sb = scoreboard.read_scoreboard(path, on_progress=lambda p: note(p, "Reading the scoreboard"), duration=duration)
+    except Exception as exc:  # noqa: BLE001
+        print(f"scoreboard reading failed: {exc}", file=sys.stderr)
+        sb = None
+    if sb is not None:
+        sb["samples"] = _shift(sb["samples"], offset)
+        out["scoreboard"] = sb
+        try:
+            box = tuple(sb["box"])
+            sp = speedboard.read_speedboard(path, exclude=box, on_progress=lambda p: note(p, "Reading serve speeds"), duration=duration)  # type: ignore[arg-type]
+        except Exception as exc:  # noqa: BLE001
+            print(f"serve-speed reading failed: {exc}", file=sys.stderr)
+            sp = None
+        if sp is not None:
+            sp["events"] = [[round(t + offset, 2), v, round(p + offset, 2)] for t, v, p in sp["events"]]
+            out["speedboard"] = sp
+        note(0.9, "Listening to the commentary")
+        out["commentary"] = commentary.transcribe(path, offset)
+    return out
+
+
 def analyze(
     path: str,
     offset: float = 0.0,
     with_players: bool = True,
     progress: Optional[Progress] = None,
     windows: Optional[list[tuple[float, float]]] = None,
+    read_overlays: bool = True,
 ) -> dict:
     """
     `windows`: optional (start, end) seconds within this video to analyse — usually the rallies
@@ -334,6 +370,9 @@ def analyze(
     in_view = (lambda t: any(a - 0.5 <= t <= b + 0.5 for a, b in views)) if views else (lambda t: True)
     hits = [round(h + offset, 3) for h in audio_hits(path) if in_view(h)]
 
+    say(0.93, "Reading the scoreboard")
+    broadcast = read_broadcast(path, offset, duration, lambda p, m: say(0.93 + 0.04 * p, m)) if read_overlays else {"scoreboard": None, "speedboard": None, "commentary": None}
+
     bounces = []
     for f in bounce_frames:
         x, y = filled[f]
@@ -387,6 +426,11 @@ def analyze(
         "players": players,
         # When the main court camera was on, on the match clock (point boundaries can't cross a cut).
         "views": [[round(a + offset, 2), round(b + offset, 2)] for a, b in views],
+        # TV graphics read from the picture (None for phone recordings): see scoreboard.py, speedboard.py.
+        "scoreboard": broadcast["scoreboard"],
+        "speedboard": broadcast["speedboard"],
+        "commentary": broadcast["commentary"],
+        "duration": round(duration + offset, 2),
         "stats": {
             "ballVisiblePct": round(100 * sum(track[i][0] is not None for a, b in spans for i in range(a, min(b, len(track)))) / work, 1),
             "framesAnalysed": work,
@@ -396,6 +440,21 @@ def analyze(
     }
     say(1.0, "Done")
     return result
+
+
+def _merge_scoreboards(boards: list[Optional[dict]]) -> Optional[dict]:
+    found = [b for b in boards if b]
+    if not found:
+        return None
+    return {**found[0], "samples": [x for b in found for x in b["samples"]]}
+
+
+def _merge_speedboards(boards: list[Optional[dict]]) -> Optional[dict]:
+    found = [b for b in boards if b]
+    if not found:
+        return None
+    merged = {k: v for k, v in found[0].items() if k != "raw"}
+    return {**merged, "events": [e for b in found for e in b["events"]]}
 
 
 def merge(parts: list[dict]) -> dict:
@@ -413,6 +472,10 @@ def merge(parts: list[dict]) -> dict:
         "players": [x for p in parts for x in p["players"]],
         "views": [v for p in parts for v in p.get("views", [])],
         "segments": [p["source"] for p in parts],
+        "scoreboard": _merge_scoreboards([p.get("scoreboard") for p in parts]),
+        "speedboard": _merge_speedboards([p.get("speedboard") for p in parts]),
+        "commentary": [c for p in parts for c in (p.get("commentary") or [])] or None,
+        "duration": max((p.get("duration", 0.0) for p in parts), default=0.0),
         "stats": {
             "processingSec": round(sum(p["stats"].get("processingSec", 0) for p in parts), 1),
             "ballVisiblePct": round(sum(p["stats"].get("ballVisiblePct", 0) for p in parts) / len(parts), 1),
