@@ -10,6 +10,9 @@ const ANN = 'aaaaaaaa-0000-4000-8000-000000000001';
 const BEN = 'bbbbbbbb-0000-4000-8000-000000000002';
 const MB = 1_000_000;
 
+// Each simulated device loads its own copy of the app, on a real Postgres: seconds, not milliseconds, on a build server.
+jest.setTimeout(60_000);
+
 let db: TestDb;
 let phone: Device;
 beforeAll(async () => {
