@@ -94,7 +94,7 @@ function greyFrame(video: HTMLVideoElement | null): GreyImage | null {
 const NO_CAMERA: PartRecorder = { record: async () => null, stop: () => undefined, store: async () => '' };
 
 export function Recorder(props: RecorderProps) {
-  const { ownerId, recordVideo, active, clockStartMs, onStrike, onLevel, onError, onNotice, checkFraming, style } = props;
+  const { ownerId, recordVideo, active, clockStartMs, onStrike, onLevel, onError, onNotice, onKnocked, checkFraming, style } = props;
   const t = useTheme();
   const videoEl = useRef<HTMLVideoElement | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -191,6 +191,11 @@ export function Recorder(props: RecorderProps) {
 
   const look = useCallback(async () => greyFrame(videoEl.current), []);
   const framing = useFraming({ enabled: Boolean(checkFraming) && active && stream !== null, mode: checkFraming ?? 'watch', look, canZoomOut: false });
+  const { knocked } = framing;
+  useEffect(() => {
+    onKnocked?.(knocked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [knocked]);
 
   if (!recordVideo) {
     return problem ? <Text style={[t.type.small, { color: t.color.danger }]}>{problem}</Text> : null;

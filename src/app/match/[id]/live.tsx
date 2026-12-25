@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PointPrompt } from '@/components/match/PointPrompt';
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { ScoringPad } from '@/components/match/ScoringPad';
+import { BlackScreen } from '@/components/recorder/BlackScreen';
 import { Recorder } from '@/components/recorder/Recorder';
 import { Button } from '@/components/ui/Button';
 import { HoldButton } from '@/components/ui/HoldButton';
@@ -20,7 +21,7 @@ import { currentServer } from '@/domain/scoring';
 import { buzz, speak } from '@/lib/feedback';
 import { liveScore } from '@/lib/live/scoreActivity';
 import { flushRecording } from '@/lib/video/activeRecordings';
-import { useDimWhenIdle } from '@/lib/video/useDimWhenIdle';
+import { useScreenRest } from '@/lib/video/useScreenRest';
 import { usePhoneState } from '@/lib/video/usePhoneState';
 import { fadeIn, fadeOut } from '@/theme/motion';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
@@ -36,7 +37,8 @@ export default function LiveMatch() {
   const [capture, setCapture] = useState<LoopStatus>('idle');
   const [ending, setEnding] = useState(false);
   const [notice, setNotice] = useState<HealthNotice | null>(null);
-  const wakeScreen = useDimWhenIdle(shouldDim(usePhoneState()) && recording);
+  const [knocked, setKnocked] = useState(false);
+  const phone = usePhoneState();
   const live = useLiveMatch(id, recording);
   const { width, height } = useWindowDimensions();
   const landscape = width > height && width > 700;
@@ -54,11 +56,13 @@ export default function LiveMatch() {
     }
   }, [newBalls, pointCount]);
 
-  // A dimmed screen must light up again when Seam asks who won the point.
-  const asking = live.pending !== null;
-  useEffect(() => {
-    if (asking) wakeScreen();
-  }, [asking, wakeScreen]);
+  // The screen may go black while filming, but never while something needs the player.
+  const screen = useScreenRest({
+    blackScreen: live.settings.blackScreen,
+    needsRest: shouldDim(phone),
+    capturing: recordVideo && recording && !isOver && !ending && capture === 'recording',
+    needsPlayer: live.pending !== null || knocked || notice?.level === 'warning' || error !== null,
+  });
 
   // Live score on the Lock Screen / Dynamic Island (iOS), kept in step with every point.
   const activityStarted = useRef(false);
@@ -128,6 +132,7 @@ export default function LiveMatch() {
       onLevel={live.setLevel}
       onError={setError}
       onNotice={setNotice}
+      onKnocked={setKnocked}
       checkFraming={pointCount === 0 ? 'setup' : 'watch'}
       onStatus={(s) => {
         setCapture(s);
@@ -182,7 +187,9 @@ export default function LiveMatch() {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }} onTouchStart={wakeScreen}>
+    <View style={{ flex: 1, backgroundColor: t.color.bg }}>
+    <Stack.Screen options={{ autoHideHomeIndicator: screen.black }} />
+    <SafeAreaView style={{ flex: 1 }} onTouchStart={screen.wake}>
       <View style={styles.topBar}>
         <HoldButton label="Hold to end" a11yLabel="End match" testID="end-match" onConfirm={finish} style={styles.hold} />
         <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={capturing ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : statusText}>
@@ -221,16 +228,37 @@ export default function LiveMatch() {
       ) : null}
 
       <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
-        {recordVideo ? <View style={landscape ? { flex: 1.3 } : { flexShrink: 1 }}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
+        {recordVideo ? (
+          <View style={landscape ? { flex: 1.3 } : { flexShrink: 1 }}>
+            {camera}
+            {capturing ? (
+              <Pressable
+                testID="go-black"
+                accessibilityRole="button"
+                accessibilityLabel="Turn the screen black and keep recording"
+                onPress={screen.goBlack}
+                style={[styles.black, { minHeight: t.minTouch }]}
+              >
+                <Text style={{ ...t.fonts.bodyBold, fontSize: 13, color: '#FFFFFF' }}>Black screen</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <View style={{ display: 'none' }}>{camera}</View>
+        )}
         <View style={landscape ? { flex: 1 } : { flexGrow: 1, justifyContent: 'flex-end' }}>{controls}</View>
       </View>
     </SafeAreaView>
+    {screen.black ? <BlackScreen onWake={screen.wake} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   topBtn: { paddingHorizontal: 14, justifyContent: 'center' },
+  // Over live video, like the lens button in the other corner, so fixed colours.
+  black: { position: 'absolute', top: 8, left: 8, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   hold: { minHeight: 40, paddingHorizontal: 16 },
   call: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, marginTop: 6 },
   callBall: { width: 10, height: 10, borderRadius: 5 },

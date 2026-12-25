@@ -61,6 +61,8 @@ export interface Settings {
   onboarded: boolean;
   /** Frame rate and size to record at. Steps down by itself when the phone can't keep up. */
   captureQuality: CaptureQuality;
+  /** Turn the screen black while filming, after a few seconds without a touch. */
+  blackScreen: boolean;
   /** Back up and upload video only on Wi-Fi: an hour of video is over 1 GB. */
   wifiOnlyUploads: boolean;
 }
@@ -80,6 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   logWeather: true,
   onboarded: false,
   captureQuality: 'standard',
+  blackScreen: false,
   wifiOnlyUploads: true,
 };
 

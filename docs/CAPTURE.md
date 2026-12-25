@@ -91,6 +91,21 @@ In 102 of the 200 positions the court could not fit the picture at all. Close to
 - Unanswered for 12 s: one reminder. A late question says how long ago the rally ended.
 - Voice: "not a point" dismisses it; a let discards the rally.
 
+## Black screen
+
+"Black screen while recording" on New match (off by default) covers the match in pure black and sets
+the brightness to zero 15 s after the last touch. The **Black screen** button on the camera picture
+does it at once, whatever the option. On OLED phones black pixels are off. How much battery and heat
+it saves has **not been measured**.
+
+- Filming goes on underneath. The tap that wakes the screen does nothing else.
+- It is only ever black while video is really being captured. It lights up for a question, a
+  warning, an error, a knocked phone, the end of the match, or a camera that stops.
+- Locking the phone (side button) is different: iOS stops the camera. The black screen says so.
+- Without the option, a hot or low phone still dims after 40 s.
+
+Rules: `src/domain/capture/screenRest.ts`.
+
 ## Measured on the web recorder
 
 - Gap between two parts: 60 ms (one measurement, desktop Chrome with a test camera).

@@ -31,6 +31,8 @@ export interface RecorderProps {
    * 'watch' during play, which only speaks up if the phone gets knocked.
    */
   checkFraming?: 'setup' | 'watch';
+  /** The phone was knocked and needs looking at (true), or is fine again (false). */
+  onKnocked?: (knocked: boolean) => void;
   style?: StyleProp<ViewStyle>;
 }
 

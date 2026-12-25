@@ -31,7 +31,7 @@ const FAILURES_BEFORE_PLAIN = 2;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function Recorder(props: RecorderProps) {
-  const { ownerId, recordVideo, active, onError, onNotice, checkFraming, style } = props;
+  const { ownerId, recordVideo, active, onError, onNotice, onKnocked, checkFraming, style } = props;
   useKeepAwake();
   const t = useTheme();
   const chosen = useAppStore((s) => s.settings.captureQuality);
@@ -118,6 +118,11 @@ export function Recorder(props: RecorderProps) {
   }, []);
   const zoomedOut = lens === ULTRA_WIDE_LENS;
   const framing = useFraming({ enabled: Boolean(checkFraming) && active && ready, mode: checkFraming ?? 'watch', look: canReadPictures ? look : null, canZoomOut: hasUltraWide && !zoomedOut });
+  const { knocked } = framing;
+  useEffect(() => {
+    onKnocked?.(knocked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [knocked]);
 
   const switchLens = (): void => {
     wanted.current = { ...wanted.current, lens: zoomedOut ? WIDE_LENS : ULTRA_WIDE_LENS };

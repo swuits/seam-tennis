@@ -125,6 +125,14 @@ export default function NewMatch() {
             </Text>
           </View>
         ) : null}
+        {record ? (
+          <ToggleRow
+            label="Black screen while recording"
+            hint="Goes black after 15 seconds to save battery and heat. Tap to wake it"
+            value={settings.blackScreen}
+            onChange={(v) => setSettings({ blackScreen: v })}
+          />
+        ) : null}
         <ToggleRow
           label="Detect when points end"
           hint={

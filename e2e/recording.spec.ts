@@ -21,7 +21,7 @@ async function startRecording(page: Page): Promise<string> {
 
 /** The match's video list, as saved on the device. */
 const savedVideo = (page: Page, id: string): Promise<Seg[]> =>
-  page.evaluate((matchId) => JSON.parse(localStorage.getItem('seam-store-v1') ?? '{}').state?.matches?.[matchId]?.video ?? [], id);
+  page.evaluate((matchId) => JSON.parse(localStorage.getItem(`seam2:matches:${matchId}`) ?? '{}').video ?? [], id);
 
 /** Load a saved part in a <video> element and return its size, to prove it really plays. */
 const playedWidth = (page: Page, uri: string): Promise<number> =>
