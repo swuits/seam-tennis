@@ -1,16 +1,13 @@
 /**
- * Accessible feedback: spoken score calls and haptics, both user-controllable.
+ * Feedback you feel: haptics (a setting), and the score for screen readers. Sounds are in sounds.ts.
  */
 import * as Haptics from 'expo-haptics';
-import * as Speech from 'expo-speech';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { useAppStore } from '@/store/useAppStore';
 
-export function speak(text: string, opts: { force?: boolean } = {}): void {
-  const { spokenScore } = useAppStore.getState().settings;
-  if (!spokenScore && !opts.force) return;
-  Speech.stop();
-  Speech.speak(text, { rate: 1.0, pitch: 1.0, language: 'en-US' });
+/** Tells VoiceOver the score. Android and browsers read it from the scoreboard's live region. */
+export function announceScore(text: string): void {
+  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text);
 }
 
 type Kind = 'point' | 'game' | 'set' | 'warning' | 'select';

@@ -54,6 +54,7 @@ export async function handleDetect(authHeader: string | null, rawBody: unknown, 
 
   const parsed = detectBody.safeParse(rawBody);
   if (!parsed.success) return fail(400, 'Invalid request.');
+  if (new Set(parsed.data.segments.map((s) => s.path)).size !== parsed.data.segments.length) return fail(400, 'Invalid request.');
   if (!parsed.data.segments.every((s) => pathBelongsTo(s.path, userId))) return fail(403, 'You can only analyse your own video.');
 
   const hits: number[] = [];
@@ -65,7 +66,9 @@ export async function handleDetect(authHeader: string | null, rawBody: unknown, 
       if (pcm.length === 0) return fail(422, `No audio found in ${seg.path.split('/').pop()}. Was the microphone allowed while recording?`);
       detectHits(computeEnvelope(pcm, SAMPLE_RATE)).forEach((h) => hits.push(h + seg.offset));
     } catch (e) {
-      return fail(502, `Could not read ${seg.path.split('/').pop()}: ${e instanceof Error ? e.message : 'unknown error'}`);
+      // The details (server paths, tool output) are for the log, not for the caller.
+      console.error('detect-points segment failed', e);
+      return fail(502, `Could not read ${seg.path.split('/').pop()}.`);
     }
   }
   const points: DetectedPoint[] = segmentPoints(hits);
@@ -73,8 +76,8 @@ export async function handleDetect(authHeader: string | null, rawBody: unknown, 
 }
 
 export interface ShareDeps {
-  /** Looks up a non-deleted match by share token, returning its owner and video segments. */
-  findShared: (token: string) => Promise<{ segments: { index: number; offset: number; duration?: number; remotePath?: string }[] } | null>;
+  /** Looks up a non-deleted match by share token: its storage folder ({userId}/{matchId}) and video segments. */
+  findShared: (token: string) => Promise<{ folder: string; segments: { index: number; offset: number; duration?: number; remotePath?: string }[] } | null>;
   signUrl: (path: string, expiresInSec: number) => Promise<string | null>;
 }
 
@@ -86,7 +89,9 @@ export async function handleShareVideo(token: string | null, deps: ShareDeps): P
   if (!found) return fail(404, 'Link not found.');
   const segments = [];
   for (const s of found.segments) {
-    if (!s.remotePath) continue;
+    // The path comes from a record its owner can edit, and signing bypasses RLS: only ever sign files
+    // directly inside this match's own folder.
+    if (typeof s.remotePath !== 'string' || s.remotePath !== `${found.folder}/${s.remotePath.split('/').pop()}`) continue;
     const url = await deps.signUrl(s.remotePath, 60 * 60);
     if (url) segments.push({ index: s.index, offset: s.offset, duration: s.duration, url });
   }

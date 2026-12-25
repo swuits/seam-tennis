@@ -30,9 +30,8 @@ const ago = (seconds: number): string => (seconds < 60 ? `${Math.round(seconds)}
  */
 export function PointPrompt({ detected, waiting, secondsAgo, after, names, onWinner, onDismiss }: Props) {
   const t = useTheme();
-  const rally = `${detected.rallyEstimate}-shot rally`;
   // A late question needs context: which point was this?
-  const late = secondsAgo > LATE_SECONDS ? ` · ${ago(secondsAgo)} ago` : '';
+  const late = secondsAgo > LATE_SECONDS ? `, ${ago(secondsAgo)} ago` : '';
 
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(`Point over. ${detected.rallyEstimate} shot rally. Who won?`);
@@ -47,7 +46,7 @@ export function PointPrompt({ detected, waiting, secondsAgo, after, names, onWin
       onPress={() => onWinner(side)}
       style={[styles.choice, { backgroundColor: side === 'me' ? t.color.me : t.color.opp, minHeight: 72 * t.touchScale }]}
     >
-      <Text style={{ ...t.fonts.display, fontSize: 20, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
+      <Text style={{ ...t.fonts.display, fontSize: 28, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
         {side === 'me' ? 'Me' : names.opp}
       </Text>
       <Text style={{ ...t.fonts.bodyBold, fontSize: 14, fontVariant: ['tabular-nums'], color: side === 'me' ? t.color.onMe : t.color.onOpp }}>{after[side]}</Text>
@@ -60,9 +59,9 @@ export function PointPrompt({ detected, waiting, secondsAgo, after, names, onWin
       exiting={sheetOut}
       accessibilityViewIsModal
       accessibilityLiveRegion="assertive"
-      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.ball }]}
+      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.outline }]}
     >
-      <Text style={t.type.label}>{waiting > 1 ? `1 of ${waiting} points to call` : 'Point over'} · {rally}{detected.hadFault || detected.secondServe ? ' · 2nd serve' : ''}{late}</Text>
+      <Text style={t.type.label}>{waiting > 1 ? `1 of ${waiting} points to call, after` : 'Point over after'} {detected.rallyEstimate} shots{detected.hadFault || detected.secondServe ? ', on a second serve' : ''}{late}</Text>
       <Text style={[t.type.title, { marginVertical: 8 }]}>Who won it?</Text>
       <View style={styles.row}>
         {choice('me')}
@@ -76,8 +75,8 @@ export function PointPrompt({ detected, waiting, secondsAgo, after, names, onWin
 }
 
 const styles = StyleSheet.create({
-  sheet: { borderRadius: 24, borderWidth: 3, padding: 18 },
+  sheet: { borderRadius: 8, borderWidth: 3, padding: 18 },
   row: { flexDirection: 'row', gap: 12 },
-  choice: { flex: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  choice: { flex: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   dismiss: { alignItems: 'center', justifyContent: 'center', marginTop: 4 },
 });

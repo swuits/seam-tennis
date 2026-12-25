@@ -1,8 +1,8 @@
 /**
  * Match statistics derived from the point log. Pure functions only.
  */
-import { replay } from './scoring';
-import { Match, Point, Side, otherSide } from './types';
+import { PointContext, replay } from './scoring';
+import { Match, Point, PointOutcome, ServeResult, Side, otherSide } from './types';
 
 export interface Ratio {
   made: number;
@@ -70,6 +70,49 @@ const emptySide = (): SideStats => ({
 
 const add = (r: Ratio, made: boolean): Ratio => ({ made: r.made + (made ? 1 : 0), total: r.total + 1 });
 
+/**
+ * Below this share of tagged points, a player's 1st/2nd serve numbers are left out. In quick
+ * scoring only second serves get tagged (by saying "fault"), so percentages worked out from the
+ * tagged points alone would say "1st serve in: 0%".
+ */
+export const MIN_SERVE_TAGGED = 0.8;
+
+/**
+ * What we know about the serve on a point: the tag, or a double fault recorded as the outcome.
+ * The auto-scorer writes "first" whenever it saw no fault, including when it saw no serve at all,
+ * so on its points "first" means "don't know".
+ */
+export function serveOf(p: Point): ServeResult | undefined {
+  if (p.outcome === 'doubleFault') return 'double';
+  return p.auto && p.serve === 'first' ? undefined : p.serve;
+}
+
+/**
+ * The outcome, if it can have happened: only the server hits aces and service winners, and only
+ * the server double-faults (losing the point). Anything else is a slip while tagging, or a point
+ * whose winner was corrected later; the point still counts, its label does not.
+ */
+export function validOutcome(p: Point, server: Side): PointOutcome | undefined {
+  const serverWon = p.winner === server;
+  if (p.outcome === 'ace' || p.outcome === 'serviceWinner') return serverWon ? p.outcome : undefined;
+  if (p.outcome === 'doubleFault' || p.serve === 'double') return serverWon ? undefined : 'doubleFault';
+  return p.outcome;
+}
+
+/** Share of each player's service points with a serve tag, and whether that is enough to use. */
+export function serveTagging(match: Pick<Match, 'format' | 'firstServer' | 'points'>): { tagged: Record<Side, Ratio>; complete: Record<Side, boolean> } {
+  return taggingOf(replay(match.format, match.firstServer, match.points).contexts, match.points);
+}
+
+function taggingOf(contexts: readonly PointContext[], points: readonly Point[]): { tagged: Record<Side, Ratio>; complete: Record<Side, boolean> } {
+  const tagged = contexts.reduce<Record<Side, Ratio>>(
+    (acc, ctx) => ({ ...acc, [ctx.server]: add(acc[ctx.server], serveOf(points[ctx.index]) !== undefined) }),
+    { me: ratio(), opp: ratio() },
+  );
+  const enough = (r: Ratio): boolean => r.total > 0 && r.made / r.total >= MIN_SERVE_TAGGED;
+  return { tagged, complete: { me: enough(tagged.me), opp: enough(tagged.opp) } };
+}
+
 /** Who committed the error / hit the shot that ended the point. */
 function shotOwner(p: Point): Side {
   if (p.outcome === 'unforcedError' || p.outcome === 'forcedError' || p.outcome === 'doubleFault') {
@@ -78,10 +121,11 @@ function shotOwner(p: Point): Side {
   return p.winner;
 }
 
-function applyServe(stats: SideStats, p: Point, server: Side): SideStats {
+function applyServe(stats: SideStats, p: Point, server: Side, tagsComplete: boolean): SideStats {
   const won = p.winner === server;
-  if (!p.serve) return { ...stats, servicePointsWon: add(stats.servicePointsWon, won) };
-  const first = p.serve === 'first';
+  const serve = serveOf(p);
+  if (!serve || !tagsComplete) return { ...stats, servicePointsWon: add(stats.servicePointsWon, won) };
+  const first = serve === 'first';
   return {
     ...stats,
     firstServeIn: add(stats.firstServeIn, first),
@@ -127,13 +171,18 @@ export function computeStats(match: Pick<Match, 'format' | 'firstServer' | 'poin
   const streak: Record<Side, number> = { me: 0, opp: 0 };
   let diff = 0;
 
+  const { complete } = taggingOf(contexts, match.points);
+  // Points recorded after the match was won are not part of it.
+  const played = contexts.map((ctx) => match.points[ctx.index]);
+
   contexts.forEach((ctx) => {
-    const p = match.points[ctx.index];
     const server = ctx.server;
+    const raw = match.points[ctx.index];
+    const p: Point = { ...raw, outcome: validOutcome(raw, server) };
     const receiver = otherSide(server);
     const winnerSide = p.winner;
 
-    sides[server] = applyServe(sides[server], p, server);
+    sides[server] = applyServe(sides[server], raw, server, complete[server]);
     sides[receiver] = { ...sides[receiver], returnPointsWon: add(sides[receiver].returnPointsWon, winnerSide === receiver) };
     if (ctx.isBreakPoint) {
       sides[receiver] = { ...sides[receiver], breakPointsWon: add(sides[receiver].breakPointsWon, winnerSide === receiver) };
@@ -158,7 +207,7 @@ export function computeStats(match: Pick<Match, 'format' | 'firstServer' | 'poin
   sides.me = { ...sides.me, gamesWon: gamesWon('me') };
   sides.opp = { ...sides.opp, gamesWon: gamesWon('opp') };
 
-  const rallies = match.points.map((p) => p.rallyLength).filter((n): n is number => typeof n === 'number');
+  const rallies = played.map((p) => p.rallyLength).filter((n): n is number => typeof n === 'number');
   return {
     me: sides.me,
     opp: sides.opp,
@@ -166,7 +215,7 @@ export function computeStats(match: Pick<Match, 'format' | 'firstServer' | 'poin
     longestRally: rallies.length ? Math.max(...rallies) : 0,
     averageRally: rallies.length ? rallies.reduce((a, b) => a + b, 0) / rallies.length : null,
     momentum,
-    ...timing(match.points),
+    ...timing(played),
   };
 }
 

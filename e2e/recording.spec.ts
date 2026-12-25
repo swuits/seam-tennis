@@ -106,3 +106,42 @@ test('recording carries on after the camera is taken away', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'vs Alex' })).toBeVisible();
   expect((await savedVideo(page, id)).length).toBeGreaterThanOrEqual(2);
 });
+
+test('pieces left over from an interrupted save never replace the saved video', async ({ page, context }) => {
+  const id = await startRecording(page);
+  await page.waitForTimeout(4500);
+  // What a tab that died while finishing a part leaves behind: the joined video, and some of its pieces.
+  const joined = await page.evaluate(async (owner) => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const req = indexedDB.open('seam-video');
+      req.onsuccess = () => resolve(req.result);
+    });
+    const t = db.transaction(['segments', 'chunks'], 'readwrite');
+    const chunks = t.objectStore('chunks');
+    const range = IDBKeyRange.bound(`${owner}/0/`, `${owner}/0/\uffff`);
+    const all = await new Promise<Blob[]>((resolve) => {
+      const req = chunks.getAll(range);
+      req.onsuccess = () => resolve(req.result);
+    });
+    const video = new Blob(all, { type: all[0].type });
+    t.objectStore('segments').put(video, `${owner}/0`);
+    chunks.delete(IDBKeyRange.bound(`${owner}/0/`, `${owner}/0/${String(all.length - 2).padStart(6, '0')}`));
+    await new Promise((resolve) => (t.oncomplete = resolve));
+    return video.size;
+  }, id);
+  const reopened = await crashAndReopen(page, context, '/matches');
+  await expect.poll(async () => (await savedVideo(reopened, id)).length).toBe(1);
+  const [seg] = await savedVideo(reopened, id);
+  expect(await playedWidth(reopened, seg.uri)).toBeGreaterThan(0);
+  const size = await reopened.evaluate(async (key) => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const req = indexedDB.open('seam-video');
+      req.onsuccess = () => resolve(req.result);
+    });
+    return new Promise<number>((resolve) => {
+      const req = db.transaction('segments').objectStore('segments').get(key);
+      req.onsuccess = () => resolve(req.result.size);
+    });
+  }, `${id}/0`);
+  expect(size).toBeGreaterThanOrEqual(joined);
+});

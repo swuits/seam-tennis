@@ -53,14 +53,34 @@ async function chunkKeys(prefix: string): Promise<string[]> {
   return keys.map(String).sort();
 }
 
-/** Join a segment's chunks into one playable Blob and drop the chunks. */
+/**
+ * Join a segment's chunks into one playable Blob and drop the chunks, all in one transaction: if the
+ * tab dies halfway, either everything happened or nothing did. Chunks that turn up after a join (a
+ * dying tab's last write) are added to the end, so what was already saved is never replaced.
+ */
 export async function finalizeSegment(owner: string, index: number, mimeType: string): Promise<string> {
-  const keys = await chunkKeys(`${owner}/${index}/`);
-  const parts = await Promise.all(keys.map((k) => tx<Blob>('chunks', 'readonly', (s) => s.get(k))));
-  const blob = new Blob(parts.filter(Boolean), { type: mimeType });
-  await tx('segments', 'readwrite', (s) => s.put(blob, segKey(owner, index)));
-  await Promise.all(keys.map((k) => tx('chunks', 'readwrite', (s) => s.delete(k))));
-  return `idb://${segKey(owner, index)}`;
+  const db = await open();
+  const key = segKey(owner, index);
+  const prefix = `${key}/`;
+  const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+  await new Promise<void>((resolve, reject) => {
+    const t = db.transaction(['segments', 'chunks'], 'readwrite');
+    const segments = t.objectStore('segments');
+    const chunks = t.objectStore('chunks');
+    const fail = (): void => reject(t.error ?? new Error('Video storage error'));
+    t.oncomplete = () => resolve();
+    t.onerror = fail;
+    t.onabort = fail;
+    const saved = segments.get(key) as IDBRequest<Blob | undefined>;
+    // Keys are zero-padded, so chunks come back in the order they were recorded.
+    const parts = chunks.getAll(range) as IDBRequest<Blob[]>;
+    parts.onsuccess = () => {
+      if (parts.result.length === 0) return;
+      segments.put(new Blob([...(saved.result ? [saved.result] : []), ...parts.result], { type: mimeType }), key);
+      chunks.delete(range);
+    };
+  });
+  return `idb://${key}`;
 }
 
 async function journalKeys(prefix: string): Promise<string[]> {
@@ -95,9 +115,10 @@ export async function recoverPending(owner: string, known: readonly number[]): P
       const chunks = await chunkKeys(`${owner}/${entry.index}/`);
       const first = chunks[0] ? await tx<Blob>('chunks', 'readonly', (s) => s.get(chunks[0])) : null;
       if (first) {
+        const alreadyJoined = Boolean((await readSegmentBlob({ index: entry.index, uri, offset: 0 }))?.size);
         await finalizeSegment(owner, entry.index, first.type || 'video/webm');
-        // One chunk per second.
-        out.push({ index: entry.index, uri, offset: entry.offset, duration: chunks.length });
+        // One chunk per second. Unknown when some had been joined before.
+        out.push({ index: entry.index, uri, offset: entry.offset, ...(alreadyJoined ? {} : { duration: chunks.length }) });
       } else if ((await readSegmentBlob({ index: entry.index, uri, offset: 0 }))?.size) {
         out.push({ index: entry.index, uri, offset: entry.offset });
       } else {

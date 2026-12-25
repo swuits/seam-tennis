@@ -29,6 +29,8 @@ module.exports = {
     };
     return sv;
   },
+  useDerivedValue: <T,>(f: () => T) => ({ value: f() }),
+  interpolateColor: (_v: number, _input: number[], colors: string[]) => colors[colors.length - 1],
   useAnimatedStyle: () => ({}),
   useAnimatedProps: () => ({}),
   useAnimatedScrollHandler: () => () => undefined,

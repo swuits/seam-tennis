@@ -30,7 +30,7 @@ export default function NewMatch() {
   const [finalSet, setFinalSet] = useState<FinalSetRule>(PRESETS.standard.format.finalSet);
   const [firstServer, setFirstServer] = useState<Side>('me');
   const [record, setRecord] = useState(quick !== '1');
-  const [surface, setSurface] = useState<Surface | undefined>();
+  const [surface, setSurface] = useState<Surface | undefined>(() => useAppStore.getState().settings.court);
   const [location, setLocation] = useState('');
   const [error, setError] = useState<string | undefined>();
 
@@ -144,7 +144,7 @@ export default function NewMatch() {
           onChange={(v) => setSettings({ autoDetectPoints: v })}
         />
         <ToggleRow label="Voice scoring" hint='Say "my point", "their point", "fault" or "undo"' value={settings.voiceCommands} onChange={(v) => setSettings({ voiceCommands: v })} />
-        <ToggleRow label="Speak the score" value={settings.spokenScore} onChange={(v) => setSettings({ spokenScore: v })} />
+        <ToggleRow label="Sound effects" hint="A rising note for your points, a falling one for theirs" value={settings.sounds} onChange={(v) => setSettings({ sounds: v })} />
         <ToggleRow label="Tag serve and shot details" hint="Unlocks serve %, winners and errors" value={settings.detailedTagging} onChange={(v) => setSettings({ detailedTagging: v })} />
       </Section>
 

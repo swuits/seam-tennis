@@ -186,7 +186,7 @@ export function Recorder(props: RecorderProps) {
 }
 
 const styles = StyleSheet.create({
-  box: { overflow: 'hidden', borderRadius: 18, alignItems: 'center', justifyContent: 'center', padding: 16, minHeight: 180 },
-  lens: { position: 'absolute', top: 8, right: 8, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  box: { overflow: 'hidden', borderRadius: 0, alignItems: 'center', justifyContent: 'center', padding: 16, minHeight: 180 },
+  lens: { position: 'absolute', top: 8, right: 8, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   lensText: { color: '#FFFFFF', fontSize: 14 },
 });

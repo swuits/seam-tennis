@@ -1,20 +1,27 @@
 /**
- * Editorial type helpers.
+ * Poster type helpers.
  *
- * - <Headline>Every point, <Em>kept.</Em></Headline>: bold title whose last words drop to grey,
- *   the two-tone headline Apple uses on its product pages.
- * - <Eyebrow>: tiny letter-spaced label above titles and sections.
- * - <Numeral value="63.4" unit="%" />: big light number whose decimals and unit are dimmed,
+ * - <Headline>Every point, <Em>kept.</Em></Headline>: poster title whose last words change colour.
+ * - <Eyebrow>: the name of a number or a small block.
+ * - <Numeral value="63.4" unit="%" />: big number whose decimals and unit are dimmed,
  *   so the eye reads the whole number first.
  */
-import { ReactNode } from "react";
-import { StyleProp, Text, TextStyle } from "react-native";
+import { ReactNode, useEffect, useState } from "react";
+import { Platform, StyleProp, Text, TextStyle, View, ViewStyle } from "react-native";
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from "react-native-reanimated";
+import { launchDelay } from "@/lib/launchClock";
 import { useTheme } from "@/theme";
 import { displayLine, displayTracking } from "@/theme/tokens";
 
 export function Em({ children }: { children: ReactNode }) {
   const t = useTheme();
-  return <Text style={{ color: t.color.textMuted }}>{children}</Text>;
+  return <Text style={{ color: t.color.accent }}>{children}</Text>;
 }
 
 export function Headline({
@@ -97,7 +104,7 @@ export function Numeral({
         {
           fontSize: size,
           lineHeight: Math.round(size * 1.14),
-          letterSpacing: -size * 0.036,
+          letterSpacing: -size * 0.01,
         },
         color ? { color } : null,
         style,
@@ -111,5 +118,127 @@ export function Numeral({
         </Text>
       ) : null}
     </Text>
+  );
+}
+
+const DIGITS = "0123456789".split("");
+
+function Digit({
+  digit,
+  index,
+  height,
+  textStyle,
+}: {
+  digit: number;
+  index: number;
+  height: number;
+  textStyle: StyleProp<TextStyle>;
+}) {
+  const at = useSharedValue(0);
+  const [wait] = useState(() => launchDelay() + 220 + index * 60);
+  const first = useSharedValue(true);
+  useEffect(() => {
+    const roll = withSpring(digit, {
+      dampingRatio: 1,
+      duration: 900,
+      reduceMotion: ReduceMotion.System,
+    });
+    at.set(first.value ? withDelay(wait, roll) : roll);
+    first.set(false);
+  }, [digit, at, first, wait]);
+  const column = useAnimatedStyle(() => ({
+    transform: [{ translateY: -at.value * height }],
+  }));
+  return (
+    <View style={{ height, overflow: "hidden" }}>
+      <Animated.View style={column}>
+        {DIGITS.map((d) => (
+          <Text key={d} style={[textStyle, { height, lineHeight: height }]}>
+            {d}
+          </Text>
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** A headline number whose digits roll into place like an odometer, and roll on when it changes. */
+export function Odometer({
+  value,
+  unit,
+  size = 44,
+  style,
+  accessibilityLabel,
+}: {
+  value: number;
+  unit?: string;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+}) {
+  const t = useTheme();
+  const text = value.toLocaleString("en-US");
+  const height = Math.round(size * 1.14);
+  const face: TextStyle = {
+    ...t.type.numeral,
+    fontSize: size,
+    letterSpacing: -size * 0.01,
+    lineHeight: height,
+  };
+  if (t.reduceMotion)
+    return (
+      <Numeral
+        value={text}
+        unit={unit}
+        size={size}
+        style={style as StyleProp<TextStyle>}
+        accessibilityLabel={accessibilityLabel}
+      />
+    );
+  return (
+    <View
+      accessible
+      accessibilityRole={Platform.OS === "web" ? "image" : "text"}
+      accessibilityLabel={accessibilityLabel ?? `${text}${unit ?? ""}`}
+      style={[{ flexDirection: "row", alignItems: "baseline" }, style]}
+    >
+      <View
+        style={{ flexDirection: "row" }}
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        {[...text].map((ch, i) =>
+          /\d/.test(ch) ? (
+            // Keyed from the right, so 999 → 1,000 adds a digit in front instead of shifting all.
+            <Digit
+              key={text.length - i}
+              digit={Number(ch)}
+              index={i}
+              height={height}
+              textStyle={face}
+            />
+          ) : (
+            <Text key={text.length - i} style={face}>
+              {ch}
+            </Text>
+          ),
+        )}
+      </View>
+      {unit ? (
+        <Text
+          aria-hidden
+          style={[
+            face,
+            {
+              fontSize: size * 0.5,
+              letterSpacing: 0,
+              color: t.color.textMuted,
+            },
+          ]}
+        >
+          {unit}
+        </Text>
+      ) : null}
+    </View>
   );
 }

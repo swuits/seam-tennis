@@ -214,5 +214,5 @@ export function Recorder(props: RecorderProps) {
 }
 
 const styles = StyleSheet.create({
-  box: { overflow: 'hidden', borderRadius: 18, alignItems: 'center', justifyContent: 'center', minHeight: 180 },
+  box: { overflow: 'hidden', borderRadius: 0, alignItems: 'center', justifyContent: 'center', minHeight: 180 },
 });

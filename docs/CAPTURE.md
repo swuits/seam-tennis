@@ -109,7 +109,9 @@ Rules: `src/domain/capture/screenRest.ts`.
 ## Measured on the web recorder
 
 - Gap between two parts: 60 ms (one measurement, desktop Chrome with a test camera).
-- Tab killed 5 s into a part: the video is back in the match when the app reopens, and plays.
+- Tab killed 5 s into a part: the video is back in the match when the app reopens, and plays. 20 of 20
+  simulated crashes recovered on 2026-12-25, after fixing one that didn't: a tab dying while it finished
+  a part could leave pieces that recovery put in place of the good video. Saving is now all-or-nothing.
 
 ## Still to do
 

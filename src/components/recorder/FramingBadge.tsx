@@ -31,7 +31,7 @@ export function FramingBadge({ state }: { state: FramingState }) {
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 10, right: 10, bottom: 10, alignItems: 'center' },
   // Over live video, so fixed colours: dark enough to read on any court.
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.72)', paddingHorizontal: 14, paddingVertical: 8, maxWidth: '100%' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.72)', paddingHorizontal: 14, paddingVertical: 8, maxWidth: '100%' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { color: '#FFFFFF', fontSize: 13, flexShrink: 1 },
 });

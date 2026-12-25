@@ -1,29 +1,51 @@
 import { useShallow } from "zustand/react/shallow";
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Controls";
-import { Card, Screen, Section, useElevation } from "@/components/ui/Screen";
+import { Card, Screen, Section } from "@/components/ui/Screen";
 import {
   DRILL_TEMPLATES,
   sessionMinutes,
   summariseDrill,
 } from "@/domain/practice";
-import { selectSessions, useAppStore } from "@/store/useAppStore";
+import { suggestedDrills } from "@/domain/analytics/insights";
+import { useGameAnalysis } from "@/features/analytics/useMatchAnalysis";
+import { selectMatches, selectSessions, useAppStore } from "@/store/useAppStore";
 import { useTheme } from "@/theme";
 import { formatDate } from "@/components/match/MatchRow";
 import { Ring } from "@/components/ui/Ring";
 import { Em } from "@/components/ui/Type";
 
+const DEFAULT_PICKS = [0, 2, 6];
+
+/** Template indexes for "Name|Name" from a takeaway link; the usual starting picks otherwise. */
+function drillIndexes(asked: string | undefined): number[] {
+  const names = (asked ?? "").split("|");
+  const found = DRILL_TEMPLATES.flatMap((d, i) =>
+    names.includes(d.name) ? [i] : [],
+  );
+  return found.length ? found : DEFAULT_PICKS;
+}
+
 export default function Practice() {
   const t = useTheme();
   const sessions = useAppStore(useShallow(selectSessions));
   const createSession = useAppStore((s) => s.createSession);
-  const [picked, setPicked] = useState<number[]>([0, 2, 6]);
+  const { drills: asked } = useLocalSearchParams<{ drills?: string }>();
+  const matches = useAppStore(useShallow(selectMatches));
+  const { insights } = useGameAnalysis(matches);
+  const suggested = useMemo(() => suggestedDrills(insights), [insights]);
+  const [picked, setPicked] = useState<number[]>(() => drillIndexes(asked));
+  // Coming from a takeaway while this tab is already open: swap in the drills it asked for.
+  const [seen, setSeen] = useState(asked);
+  if (asked !== seen) {
+    setSeen(asked);
+    setPicked(drillIndexes(asked));
+  }
   const [title, setTitle] = useState("");
 
-  const elevation = useElevation(1);
   const toggle = (i: number): void =>
     setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
 
@@ -37,7 +59,6 @@ export default function Practice() {
 
   return (
     <Screen
-      eyebrow="The practice court"
       compactTitle="Practice"
       title={
         <>
@@ -50,7 +71,27 @@ export default function Practice() {
         tracks your percentages and streaks over time.
       </Text>
 
-      <Section eyebrow={`${picked.length} in the basket`} title="Drills">
+      {suggested.length ? (
+        <Section title="Suggested from your matches">
+          <Card>
+            {suggested.map(({ drill, because }) => (
+              <View key={drill} style={{ marginBottom: 10 }}>
+                <Text style={t.type.bodyStrong}>{drill}</Text>
+                <Text style={t.type.small}>{because.detail}</Text>
+              </View>
+            ))}
+            <Button
+              label="Use these drills"
+              variant="secondary"
+              onPress={() =>
+                setPicked(drillIndexes(suggested.map((d) => d.drill).join("|")))
+              }
+            />
+          </Card>
+        </Section>
+      ) : null}
+
+      <Section title="Drills">
         <View>
           {DRILL_TEMPLATES.map((d, i) => {
             const on = picked.includes(i);
@@ -67,8 +108,8 @@ export default function Practice() {
                   {
                     minHeight: t.minTouch + 12,
                     backgroundColor: t.color.surface,
-                    borderColor: on ? t.color.text : t.color.border,
-                    borderWidth: on ? 1.5 : 1,
+                    borderColor: on ? t.color.text : t.color.hairline,
+                    borderWidth: 2,
                   },
                 ]}
               >
@@ -82,7 +123,7 @@ export default function Practice() {
                   ]}
                 >
                   {on ? (
-                    <Text style={{ color: t.color.onBall, fontWeight: "900" }}>
+                    <Text style={{ color: t.color.onBall, ...t.fonts.bodyBold }}>
                       ✓
                     </Text>
                   ) : null}
@@ -116,7 +157,7 @@ export default function Practice() {
         </View>
       </Section>
 
-      <Section eyebrow="Logbook" title="Past sessions">
+      <Section title="Past sessions">
         {sessions.length === 0 ? (
           <Card>
             <Text style={t.type.small}>
@@ -143,7 +184,6 @@ export default function Practice() {
                 onPress={() => router.push(`/practice/${s.id}`)}
                 style={[
                   styles.session,
-                  elevation,
                   {
                     backgroundColor: t.color.surface,
                     minHeight: t.minTouch + 16,
@@ -184,14 +224,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    borderRadius: 18,
+    borderRadius: 6,
     padding: 14,
     marginBottom: 8,
   },
   check: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 5,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -199,7 +239,7 @@ const styles = StyleSheet.create({
   session: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 20,
+    borderRadius: 6,
     padding: 16,
     marginBottom: 10,
     borderWidth: StyleSheet.hairlineWidth,

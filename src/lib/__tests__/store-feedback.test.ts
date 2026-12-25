@@ -1,11 +1,9 @@
 import * as Haptics from 'expo-haptics';
-import * as Speech from 'expo-speech';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { DRILL_TEMPLATES } from '@/domain/practice';
-import { buzz, speak } from '@/lib/feedback';
+import { announceScore, buzz } from '@/lib/feedback';
 import { selectMatches, selectSessions, useAppStore } from '@/store/useAppStore';
 
-jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn() }));
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),
@@ -16,19 +14,21 @@ jest.mock('expo-haptics', () => ({
 
 beforeEach(() => {
   useAppStore.getState().resetAll();
-  useAppStore.getState().setSettings({ spokenScore: true, haptics: true });
+  useAppStore.getState().setSettings({ haptics: true });
   jest.clearAllMocks();
 });
 
 describe('feedback', () => {
-  test('speech respects the setting unless forced', () => {
-    speak('Fifteen love.');
-    expect(Speech.speak).toHaveBeenCalledTimes(1);
-    useAppStore.getState().setSettings({ spokenScore: false });
-    speak('Thirty love.');
-    expect(Speech.speak).toHaveBeenCalledTimes(1);
-    speak('Score please', { force: true });
-    expect(Speech.speak).toHaveBeenCalledTimes(2);
+  test('only VoiceOver is told the score directly; other platforms read the live scoreboard', () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    const original = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { get: () => 'web', configurable: true });
+    announceScore('Fifteen love.');
+    expect(say).not.toHaveBeenCalled();
+    Object.defineProperty(Platform, 'OS', { get: () => 'ios', configurable: true });
+    announceScore('Fifteen love.');
+    expect(say).toHaveBeenCalledWith('Fifteen love.');
+    Object.defineProperty(Platform, 'OS', { get: () => original, configurable: true });
   });
 
   test('haptics by event and setting', async () => {
