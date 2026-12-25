@@ -29,7 +29,11 @@ TikTok and Reels, or 1920x1080 of up to 10 minutes for YouTube, on the device; n
 - Browser: `renderer.web.ts` (mediabunny). Checked on real files by `e2e/export.spec.ts`.
 - iPhone: `modules/seam-export` (AVFoundation). `node modules/seam-export/checks/run.mjs` runs its core on
   a Mac. **The app-facing wrapper has never been compiled and nothing has run on an iPhone.**
-- Android: not written. The card is hidden wherever there is no renderer.
+- Android: `modules/seam-export/android` (Media3, the same version as expo-video). The renderer compiles
+  against the real libraries; **the wrapper has not been compiled and none of it has ever run.** Its bars
+  are plain black.
+
+The card is hidden in builds that don't contain a renderer.
 
 ## What a coach sees
 

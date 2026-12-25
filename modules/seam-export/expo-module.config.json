@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["SeamExportModule"],
     "podspecPath": ["ios/SeamExport.podspec"]
+  },
+  "android": {
+    "modules": ["app.seam.export.SeamExportModule"]
   }
 }
