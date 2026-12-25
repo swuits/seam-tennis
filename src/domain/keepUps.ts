@@ -24,3 +24,18 @@ export function judgeSwing(elapsed: number, flight: number): Swing {
   if (elapsed < flight * IN_REACH) return 'early';
   return elapsed <= flight + LATE_MS ? 'hit' : 'late';
 }
+
+/** Between the resting ball and the net. */
+const OFF_NET = 7;
+const MARGIN = 6;
+
+/**
+ * Where things go in the service box. The ball's floor is the net, so the words move up just enough
+ * (`lift`) for it to come to rest under them, and on a small court the ball shrinks to fit.
+ */
+export function keepUpsLayout(box: { width: number; height: number }, words: number): { ball: number; lift: number; floor: number; roof: number } {
+  const under = (box.height - words) / 2;
+  const ball = Math.round(Math.max(18, Math.min(38, box.width * 0.27, 2 * under - OFF_NET - 2 * MARGIN)));
+  const lift = Math.max(0, Math.ceil(ball + OFF_NET + MARGIN - under));
+  return { ball, lift, floor: OFF_NET, roof: box.height - ball - OFF_NET - MARGIN };
+}
