@@ -138,12 +138,30 @@ The two biggest jumps came from finding more of the ball, which suggests the nex
 better ball detection (higher resolution, a model trained on broadcast tennis), not more scoring
 rules.
 
-### What to expect from your own videos
+### Phone recordings (a SwingVision export of a real club match, December 2026)
 
-A phone fixed behind the baseline avoids the first and third problems: the whole court is always
-in view and there's no commentary. Seam is built for that, but it hasn't been measured against a
-hand-charted match yet, so it doesn't have a number on this page. Points Seam is unsure of are
-marked **Check this**, and one tap gives a point to the other player.
+The case Seam is built for: a phone behind the baseline. The test video is an export from
+SwingVision, which draws its own scoreboard on the picture. Seam's scoreboard reader decodes that
+board, giving every point of the match as ground truth (2-6 6-1, then a 10-3 match tiebreak).
+The graphics were then blacked out and Seam scored the clean picture from ball tracking alone.
+First 8 minutes, 46 points:
+
+| | Before | Now |
+|---|---|---|
+| Real points found | 4 of 46 | **35 of 46** (18 extra) |
+| Winner right, of the points found | 3 of 4 | 19 of 35 (54%) |
+
+- **Why points were missed.** An export removes the dead time between points, so finding rallies
+  by the quiet between them (sound) can't work: the whole video is one long rally. The worker
+  now finds the video's hard cuts (`vision/seam_vision/cuts.py`). When a video cuts at least every
+  45 seconds it's an export, each stretch between cuts is a candidate point, and a stretch that
+  is only a fault is joined to the next one as its second serve.
+- **Why winners are still a coin flip.** The ball is tracked well from this angle (78% of
+  frames), but deciding who won a rally from a flat 2D track isn't reliable. The near player is
+  mostly below the frame, the bounce detector fires on tosses and balls in the air, and the
+  hitter is guessed. Filtering bounces to the court didn't help (it went from 19 to 15 of 35).
+  SwingVision tracks the ball in 3D and tracks both players. That, plus a fixed record of who is
+  at which end, is what this needs next.
 
 ## Repeat it
 

@@ -370,6 +370,11 @@ def analyze(
     in_view = (lambda t: any(a - 0.5 <= t <= b + 0.5 for a, b in views)) if views else (lambda t: True)
     hits = [round(h + offset, 3) for h in audio_hits(path) if in_view(h)]
 
+    # Edited exports (dead time removed) jump between points: the jumps are point boundaries.
+    from .cuts import detect_cuts
+
+    cuts = [round(c + offset, 3) for c in detect_cuts(path)]
+
     say(0.93, "Reading the scoreboard")
     broadcast = read_broadcast(path, offset, duration, lambda p, m: say(0.93 + 0.04 * p, m)) if read_overlays else {"scoreboard": None, "speedboard": None, "commentary": None}
 
@@ -430,6 +435,7 @@ def analyze(
         "scoreboard": broadcast["scoreboard"],
         "speedboard": broadcast["speedboard"],
         "commentary": broadcast["commentary"],
+        "cuts": cuts,
         "duration": round(duration + offset, 2),
         "stats": {
             "ballVisiblePct": round(100 * sum(track[i][0] is not None for a, b in spans for i in range(a, min(b, len(track)))) / work, 1),
@@ -475,6 +481,7 @@ def merge(parts: list[dict]) -> dict:
         "scoreboard": _merge_scoreboards([p.get("scoreboard") for p in parts]),
         "speedboard": _merge_speedboards([p.get("speedboard") for p in parts]),
         "commentary": [c for p in parts for c in (p.get("commentary") or [])] or None,
+        "cuts": [c for p in parts for c in p.get("cuts", [])],
         "duration": max((p.get("duration", 0.0) for p in parts), default=0.0),
         "stats": {
             "processingSec": round(sum(p["stats"].get("processingSec", 0) for p in parts), 1),

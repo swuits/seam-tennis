@@ -57,6 +57,8 @@ export interface VisionResult {
   speedboard?: { unit: 'mph' | 'kmh'; box: number[]; events: [number, number, number][] } | null;
   /** Timed commentary transcript (broadcasts, worker v2+): used to confirm aces and double faults. */
   commentary?: { t: number; text: string }[] | null;
+  /** Hard cuts in the video (seconds): an edited export jumps between points (worker v2+). */
+  cuts?: number[];
   /** Length of the analysed video, seconds on the match clock (worker v2+). */
   duration?: number;
   stats: { processingSec?: number; ballVisiblePct?: number };

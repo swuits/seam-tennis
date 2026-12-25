@@ -251,3 +251,23 @@ describe('rallyWindowsFrom', () => {
     expect(w).toHaveLength(2);
   });
 });
+
+describe('edited exports (dead time removed)', () => {
+  const { isEditedExport, windowsFromCuts } = jest.requireActual('../autoscore') as typeof import('../autoscore');
+
+  it('recognises an export by how often it cuts', () => {
+    const cuts = Array.from({ length: 40 }, (_, i) => 10 + i * 12);
+    expect(isEditedExport(cuts, 500)).toBe(true);
+    expect(isEditedExport([300, 900], 1800)).toBe(false); // a phone recording with two camera bumps
+    expect(isEditedExport(undefined, 600)).toBe(false);
+  });
+
+  it('turns the stretches between cuts into candidate points, skipping ones with no play', () => {
+    const w = windowsFromCuts([10, 20, 30], 40, [5, 15, 36]);
+    expect(w.map((x) => [Math.round(x.startT), Math.round(x.endT)])).toEqual([
+      [0, 10],
+      [10, 20],
+      [30, 40],
+    ]);
+  });
+});

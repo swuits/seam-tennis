@@ -128,3 +128,14 @@ def test_label_from_ocr_uses_the_score_after_a_name() -> None:
     text = sb.ocr.Text("Jane Player • 6 1 0 3", 1.0, 0.05, 0.6, 0.9, 0.3)
     sb.label_from_ocr(gl, [text], 0.5, 1.0, 400)
     assert [g.label for g in gl] == ["6", "1", "0", "3"]
+
+
+def test_find_cuts_spots_scene_jumps_not_movement() -> None:
+    from seam_vision.cuts import H, W, find_cuts
+
+    rng = np.random.default_rng(0)
+    diffs = rng.integers(20, 60, size=300).astype(float)  # players moving: small changes
+    diffs[100] = 0.3 * W * H  # a cut
+    diffs[220] = 0.25 * W * H  # another
+    diffs[150] = 140  # a small bump (camera shake), not a cut
+    assert find_cuts(diffs, 30.0) == [round(100 / 30, 3), round(220 / 30, 3)]
