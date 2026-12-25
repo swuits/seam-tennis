@@ -6,7 +6,7 @@ import { Card, Rows } from '@/components/ui/Screen';
 import { CourtMap } from '@/components/vision/CourtMap';
 import { Evidence } from '@/domain/analytics/evidence';
 import { MetricId } from '@/domain/analytics/glossary';
-import { MatchShots, ServeDirection, summariseShots } from '@/domain/analytics/shots';
+import { MatchShots, roundSpeed, ServeDirection, summariseShots } from '@/domain/analytics/shots';
 import { formatPct, Ratio } from '@/domain/stats';
 import { Side } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -19,7 +19,7 @@ const DIRECTIONS: [ServeDirection, string][] = [
 ];
 
 const counted = (r: Ratio): string => (r.total ? `${formatPct(r)} (${r.made} of ${r.total})` : '—');
-const speed = (kmh: number | null): string => (kmh === null ? 'Too few to say' : `${Math.round(kmh)} km/h`);
+const speed = (kmh: number | null): string => (kmh === null ? 'Too few to say' : `About ${roundSpeed(kmh)} km/h`);
 
 /** Why there are no per-player shots, in words the player can act on. */
 export function whyNoShots(q: MatchShots['quality']): string {
@@ -47,7 +47,6 @@ export function ShotsPanel({ video, evidence, names }: { video: MatchShots; evid
   };
   const rows: [MetricId, string, string][] = [
     ['serveSpeed', 'Typical serve', speed(s.serveKmh)],
-    ['serveSpeed', 'Fastest serve', speed(s.topServeKmh)],
     ['serveDirection', 'Serves, deuce side', pattern('deuce')],
     ['serveDirection', 'Serves, ad side', pattern('ad')],
     ['shotSpeed', 'Typical rally ball', speed(s.rallyKmh)],

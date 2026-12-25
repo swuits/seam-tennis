@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Button } from '@/components/ui/Button';
 import { GrowBar } from '@/components/ui/Motion';
 import { Card } from '@/components/ui/Screen';
-import { matchShots, summariseShots } from '@/domain/analytics/shots';
+import { matchShots, roundSpeed, summariseShots } from '@/domain/analytics/shots';
 import { formatPct } from '@/domain/stats';
 import { Match } from '@/domain/types';
 import { formatClock } from '@/domain/video';
@@ -123,8 +123,8 @@ export function VisionCard({ match }: { match: Match }) {
           <View style={styles.kpis}>
             {[
               { label: 'In, both players', value: analysis.summary.inPct === null ? '—' : `${Math.round(analysis.summary.inPct * 100)}%` },
-              { label: `${whose} fastest serve`, value: analysis.mine.topServeKmh ? `${Math.round(analysis.mine.topServeKmh)}` : '—', unit: 'km/h' },
-              { label: `${whose} rally ball`, value: analysis.mine.rallyKmh ? `${Math.round(analysis.mine.rallyKmh)}` : '—', unit: 'km/h' },
+              { label: `${whose} typical serve`, value: analysis.mine.serveKmh ? `${roundSpeed(analysis.mine.serveKmh)}` : '—', unit: 'km/h' },
+              { label: `${whose} rally ball`, value: analysis.mine.rallyKmh ? `${roundSpeed(analysis.mine.rallyKmh)}` : '—', unit: 'km/h' },
               { label: `${whose} deep balls`, value: analysis.mine.deep.total ? formatPct(analysis.mine.deep) : '—' },
             ].map((k) => (
               <View key={k.label} style={[styles.kpi, { backgroundColor: t.color.surfaceAlt }]} accessible accessibilityLabel={`${k.label}: ${k.value} ${k.unit ?? ''}`}>

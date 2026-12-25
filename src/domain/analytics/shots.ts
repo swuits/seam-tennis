@@ -30,8 +30,6 @@ export interface PlayerShot {
   t: number;
   by: Side;
   kind: 'serve' | 'rally';
-  /** Serves only: first or second. */
-  serveNumber?: 1 | 2;
   /** Serves only: which box it was aimed at. */
   court?: 'deuce' | 'ad';
   /** Serves that landed in: where in the box. */
@@ -71,7 +69,9 @@ type VisionInput = Pick<VisionResult, 'bounces' | 'shots'>;
 const WINDOW_PAD = 0.5;
 /** A serve may miss the box by this much and still be recognisable as a serve, metres. */
 const SERVE_MISS_M = 1.5;
-/** A second serve comes after a pause; anything quicker is a rally ball. */
+/** A ball in the box this soon after the point's start is taken as the serve, whatever junk came before it. */
+const SERVE_WITHIN = 4;
+/** Later than that, a serve comes after a pause this long; anything quicker is a rally ball. */
 const SECOND_SERVE_GAP = 2.5;
 /** Two bounces on the same half this close together are one ball bouncing twice. */
 const SAME_BALL_SEC = 1.5;
@@ -90,6 +90,13 @@ const POSSIBLE = {
 } as const;
 
 const depthOf = (b: VisionBounce): number => Math.abs(b.court[1]);
+
+/**
+ * Could this be a ball landing on this court? On a phone recording about a third of "bounces" are
+ * not: the ball toss, a ball in the air (which maps to somewhere far off court) or the next court.
+ */
+const isOnCourt = (b: VisionBounce): boolean =>
+  depthOf(b) >= NET_ZONE_M && depthOf(b) <= HALF_LENGTH + MAX_OUT_M && Math.abs(b.court[0]) <= HALF_DOUBLES + MAX_OUT_M;
 
 /** The line call for a serve; with the side unknown, for whichever box suits the bounce better. */
 function boxCall(b: VisionBounce, server: End, deuce: boolean | null): LineCall {
@@ -116,7 +123,10 @@ interface PointFrame {
   deuce: boolean | null;
   /** Players have swapped ends an odd number of times since the start. */
   swapped: boolean;
+  /** Every bounce Vision saw in the point, and the ones that could be real. */
+  seen: number;
   bounces: VisionBounce[];
+  startT: number;
   shots: { t: number; side: End | null }[];
   endT: number;
 }
@@ -140,7 +150,9 @@ function framesOf(match: MatchInput, vision: VisionInput): PointFrame[] {
         server: currentServer(before),
         deuce: isReceiversChoice(before, match.format.noAd) ? null : (before.game.me + before.game.opp) % 2 === 0,
         swapped,
-        bounces: inside(bounces),
+        seen: inside(bounces).length,
+        bounces: inside(bounces).filter(isOnCourt),
+        startT: p.startT,
         shots: inside(strikes),
         endT: end,
       });
@@ -151,16 +163,25 @@ function framesOf(match: MatchInput, vision: VisionInput): PointFrame[] {
   return frames;
 }
 
+/**
+ * Could this bounce be a serve, by its timing? Either it is early in the point, or nothing landed
+ * for a while before it: a second serve, or a first one after a long wait.
+ */
+function isServeTime(f: PointFrame, b: VisionBounce): boolean {
+  return b.t <= f.startT + SERVE_WITHIN || !f.bounces.some((x) => x.t < b.t && b.t - x.t < SECOND_SERVE_GAP);
+}
+
 /** The end `me` started at, by majority of the serves that landed in the right box. */
 export function voteEnds(frames: readonly PointFrame[]): { myStart: End; agree: number; disagree: number; known: boolean } {
   const votes: Record<End, number> = { near: 0, far: 0 };
+  // When this point's serve would have landed, had the server been at that end.
+  const serveAt = (f: PointFrame, server: End): number =>
+    f.bounces.find((b) => halfOf(b) !== server && boxCall(b, server, f.deuce).marginM >= 0 && isServeTime(f, b))?.t ?? Infinity;
   frames.forEach((f) => {
-    const first = f.bounces[0];
-    if (!first) return;
-    const server: End = otherEnd(halfOf(first));
-    // The two boxes on this half are for different sides of the court, so a ball in the other
-    // box was not this serve: it says nothing.
-    if (boxCall(first, server, f.deuce).call === 'out') return;
+    const [near, far] = [serveAt(f, 'near'), serveAt(f, 'far')];
+    if (near === far) return;
+    // The two boxes are diagonal, so junk seldom fits the other end's box; if it does, the serve came first.
+    const server: End = near < far ? 'near' : 'far';
     const myEnd = f.server === 'me' ? server : otherEnd(server);
     votes[f.swapped ? otherEnd(myEnd) : myEnd] += 1;
   });
@@ -199,42 +220,42 @@ function shotsInPoint(f: PointFrame, serverEnd: End, doubles: boolean): PlayerSh
     acrossM: (hitter === 'near' ? 1 : -1) * b.court[0],
   });
   let last: VisionBounce | undefined;
-  let serves = 0;
+  let served = false;
   let faultAt: number | null = null;
   let rallying = false;
   f.bounces.forEach((b) => {
     const secondBounce = last !== undefined && halfOf(last) === halfOf(b) && b.t - last.t < SAME_BALL_SEC;
-    last = b;
-    if (secondBounce) return;
-
-    if (!rallying) {
-      const isSecond = serves === 1 && faultAt !== null && b.t - faultAt >= SECOND_SERVE_GAP;
-      if (halfOf(b) !== serverEnd && (serves === 0 || isSecond)) {
-        const call = asServe(b, serverEnd, f.deuce);
-        serves += 1;
-        faultAt = call?.call === 'in' ? null : b.t;
-        // Nowhere near the box: a wild fault, or a rally ball whose serve Vision missed. It can't
-        // be told which, so it is dropped rather than counted as either.
-        if (!call) return;
-        const s = base(b, f.server, serverEnd);
-        out.push({
-          ...s,
-          kind: 'serve',
-          serveNumber: serves === 1 ? 1 : 2,
-          court: f.deuce === null ? undefined : f.deuce ? 'deuce' : 'ad',
-          direction: call.call === 'out' ? undefined : serveDirection(s.acrossM),
-          call,
-          kmh: speedOf(b, 'serve'),
-        });
-        return;
-      }
+    if (secondBounce) {
+      last = b;
+      return;
     }
+    // The toss, or junk before the serve.
+    if (!served && !rallying && halfOf(b) === serverEnd && b.t <= f.startT + SERVE_WITHIN) return;
+    const maybeServe = served ? faultAt !== null && b.t - faultAt >= SECOND_SERVE_GAP : isServeTime(f, b);
+    if (!rallying && maybeServe && halfOf(b) !== serverEnd) {
+      const call = asServe(b, serverEnd, f.deuce);
+      // Nowhere near the box: a wild fault, or junk. It can't be told which, so it is dropped, and
+      // the serve is still to come.
+      if (!call) return;
+      last = b;
+      served = true;
+      faultAt = call.call === 'in' ? null : b.t;
+      const s = base(b, f.server, serverEnd);
+      out.push({
+        ...s,
+        kind: 'serve',
+        court: f.deuce === null ? undefined : f.deuce ? 'deuce' : 'ad',
+        direction: call.call === 'out' ? undefined : serveDirection(s.acrossM),
+        call,
+        kmh: speedOf(b, 'serve'),
+      });
+      return;
+    }
+    last = b;
     rallying = true;
     const hitter = otherEnd(halfOf(b));
     const by = hitter === serverEnd ? f.server : otherSide(f.server);
     const call = rallyCall(b.court[0], b.court[1], doubles);
-    const wildlyOut = depthOf(b) > HALF_LENGTH + MAX_OUT_M || Math.abs(b.court[0]) > HALF_DOUBLES + MAX_OUT_M;
-    if (depthOf(b) < NET_ZONE_M || wildlyOut) return;
     out.push({ ...base(b, by, hitter), kind: 'rally', call, kmh: speedOf(b, 'rally') });
   });
   return out;
@@ -262,7 +283,7 @@ export function matchShots(match: MatchInput, vision: VisionInput): MatchShots {
       pointsTimed: frames.length,
       pointsSeen: new Set(shots.map((s) => s.pointIndex)).size,
       used: shots.length,
-      bounces: frames.reduce((n, f) => n + f.bounces.length, 0),
+      bounces: frames.reduce((n, f) => n + f.seen, 0),
       endVotes: { agree: ends.agree, disagree: ends.disagree },
       endsKnown: ends.known,
     },
@@ -277,18 +298,22 @@ export function deepShare(shots: readonly PlayerShot[]): Ratio {
 
 export interface ShotSummary {
   serves: number;
-  /** Median and fastest serve, km/h; null with too few to say. */
+  /** Typical (median) serve, km/h; null with too few to say. There is no "fastest": see MIN_SPEEDS. */
   serveKmh: number | null;
-  topServeKmh: number | null;
   rallyBalls: number;
   rallyKmh: number | null;
   deep: Ratio;
 }
 
-/** Speeds needed before a typical speed is shown. */
-const MIN_SPEEDS = 3;
-/** The fastest serve needs another within this share of it; a lone spike is usually a misread. */
-const BACKED_UP = 0.85;
+/**
+ * Speeds needed before a typical speed is shown. On a phone recording single serves were often 30%
+ * off another tracker's reading (0.1 s of error in the hit time is 25%), so only the middle of
+ * several is worth showing, and the fastest is mostly the biggest error.
+ */
+const MIN_SPEEDS = 8;
+
+/** To the nearest 5: the measurement is no finer than that. */
+export const roundSpeed = (kmh: number): number => Math.round(kmh / 5) * 5;
 
 export function summariseShots(shots: readonly PlayerShot[], by: Side): ShotSummary {
   const mine = shots.filter((s) => s.by === by);
@@ -299,12 +324,9 @@ export function summariseShots(shots: readonly PlayerShot[], by: Side): ShotSumm
       .filter((k): k is number => k !== null)
       .sort((a, b) => b - a);
   const typical = (xs: readonly number[]): number | null => (xs.length >= MIN_SPEEDS ? median(xs) : null);
-  const serve = speeds('serve');
-  const top = serve.length >= MIN_SPEEDS ? serve.find((k, i) => i + 1 < serve.length && serve[i + 1] >= k * BACKED_UP) : undefined;
   return {
     serves: of('serve').length,
-    serveKmh: typical(serve),
-    topServeKmh: top ?? null,
+    serveKmh: typical(speeds('serve')),
     rallyBalls: of('rally').length,
     rallyKmh: typical(speeds('rally')),
     deep: deepShare(mine),

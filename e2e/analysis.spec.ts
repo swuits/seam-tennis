@@ -84,9 +84,9 @@ test('match page leads to the analysis; numbers explain themselves', async ({ pa
 test('shots from the video are shown per player', async ({ page }) => {
   await seed(page);
   await page.goto('/analysis/m0');
-  const fastest = page.getByRole('button', { name: /^Fastest serve: 1[3-6]\d km\/h/ });
-  await expect(fastest).toBeVisible();
-  await fastest.click();
+  const typical = page.getByRole('button', { name: /^Typical serve: About 1[3-6]\d km\/h/ });
+  await expect(typical).toBeVisible();
+  await typical.click();
   await expect(page.getByText('A radar gun reads the speed off the racket', { exact: false })).toBeVisible();
   await page.getByRole('radio', { name: 'Alex' }).click();
   await expect(page.getByText('Where Alex’s shots landed')).toBeVisible();

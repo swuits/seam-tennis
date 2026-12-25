@@ -133,7 +133,7 @@ describe('matchShots', () => {
     };
     const points = match.points.map((x, i) => ({ ...x, startT: (x.startT as number) + (i ? 8 : 0), endT: (x.endT as number) + 8 }));
     const serves = matchShots({ ...match, points }, shifted).shots.filter((s) => s.pointIndex === 0 && s.kind === 'serve');
-    expect(serves.map((s) => [s.serveNumber, s.call.call])).toEqual([[1, 'out'], [2, 'in']]);
+    expect(serves.map((s) => s.call.call)).toEqual(['out', 'in']);
     expect(serves[0].direction).toBeUndefined();
     expect(serves[1].court).toBe('deuce');
   });
@@ -171,12 +171,12 @@ test('depth zones', () => {
 
 describe('summariseShots', () => {
   const serve = (kmh: number | null, by: Side = 'me'): PlayerShot => ({ pointIndex: 0, t: 0, by, kind: 'serve', depthM: 5, acrossM: 1, call: { call: 'in', marginM: 1 }, kmh });
-  test('a lone spike is not your fastest serve', () => {
-    const s = summariseShots([serve(210), serve(152), serve(150), serve(140), serve(null), serve(190, 'opp')], 'me');
-    expect(s).toEqual({ serves: 5, serveKmh: 151, topServeKmh: 152, rallyBalls: 0, rallyKmh: null, deep: { made: 0, total: 0 } });
+  test('a typical speed is the middle one, so a misread spike does not move it', () => {
+    const s = summariseShots([210, 152, 150, 151, 149, 148, 147, 90].map((k) => serve(k)).concat(serve(null), serve(190, 'opp')), 'me');
+    expect(s).toEqual({ serves: 9, serveKmh: 149.5, rallyBalls: 0, rallyKmh: null, deep: { made: 0, total: 0 } });
   });
   test('too few speeds: nothing is claimed', () => {
-    expect(summariseShots([serve(150), serve(149)], 'me')).toMatchObject({ serves: 2, serveKmh: null, topServeKmh: null });
+    expect(summariseShots([150, 149, 151, 150, 152, 148, 150].map((k) => serve(k)), 'me')).toMatchObject({ serves: 7, serveKmh: null });
   });
 });
 
@@ -195,12 +195,43 @@ describe('faults and deciding points', () => {
 
   test('a fault missed by metres is dropped and the second serve is still a serve', () => {
     const shots = scenario(FOUR, false, (t) => [bounce(t + 1, -2, -8.4), bounce(t + 7, -2, -5), bounce(t + 8.6, 1, 9)]);
-    expect(shots.map((s) => [s.kind, s.by, s.serveNumber])).toEqual([['serve', 'me', 2], ['rally', 'opp', undefined]]);
+    expect(shots.map((s) => [s.kind, s.by])).toEqual([['serve', 'me'], ['rally', 'opp']]);
   });
 
-  test('a deep ball soon after is a rally ball, not a second serve', () => {
-    const shots = scenario(FOUR, false, (t) => [bounce(t + 1, -2, -8.4), bounce(t + 3, -2, -5)]);
-    expect(shots.map((s) => s.kind)).toEqual(['rally']);
+  test('junk before the serve (toss, ball in the air, next court) hides neither the serve nor the ends', () => {
+    const junk = (t: number) => [bounce(t + 0.2, 15.6, -12.6), bounce(t + 0.5, 2.8, -22.5), bounce(t + 0.8, -1.3, 11.7)];
+    const winners: Side[] = ['me', 'opp', 'me', 'opp', 'me'];
+    const points: Point[] = winners.map((winner, i) => ({ id: `${i}`, winner, startT: i * 30, endT: i * 30 + 12 }));
+    const bounces = winners.flatMap((_, i) => [...junk(i * 30), bounce(i * 30 + 1.4, i % 2 === 0 ? -2 : 2, -5)]);
+    const r = matchShots({ kind: 'singles', format: DEFAULT_FORMAT, firstServer: 'me', points }, { bounces, shots: [] });
+    expect(r.quality).toMatchObject({ endsKnown: true, endVotes: { agree: 5, disagree: 0 }, bounces: 20 });
+    expect(r.shots.map((s) => [s.kind, s.by])).toEqual(winners.map(() => ['serve', 'me']));
+  });
+
+  test('junk on the receiving half just before the serve does not swallow it', () => {
+    const shots = scenario(FOUR, false, (t) => [bounce(t + 0.8, 1.3, -11.7), bounce(t + 1.4, -2, -5)]);
+    expect(shots.map((s) => [s.t, s.kind])).toEqual([[121.4, 'serve']]);
+  });
+
+  test.each([
+    ['a second serve after a fault into the net', [[1, -1, 3], [8, -2, -5]]],
+    ['a second serve after a fault nobody saw', [[8, -2, -5]]],
+    ['a first serve long after the point was started', [[4.6, -2, -5]]],
+  ])('%s is still a serve', (_, balls) => {
+    const shots = scenario(FOUR, false, (t) => balls.map(([dt, x, y]) => bounce(t + dt, x, y)));
+    expect(shots.map((s) => [s.kind, s.by])).toEqual([['serve', 'me']]);
+  });
+
+  test('a short ball in the middle of a rally is not a serve', () => {
+    const shots = scenario(FOUR, false, (t) => [bounce(t + 4.5, 1, 9), bounce(t + 6, -2, -5)]);
+    expect(shots.map((s) => [s.kind, s.by])).toEqual([['rally', 'opp'], ['rally', 'me']]);
+  });
+
+  test('start times pressed early still settle the ends', () => {
+    const points: Point[] = FOUR.map((winner, i) => ({ id: `${i}`, winner, startT: i * 30, endT: i * 30 + 12 }));
+    const bounces = FOUR.map((_, i) => bounce(i * 30 + 6, i % 2 === 0 ? 2 : -2, 5)); // me serving from the far end
+    const r = matchShots({ kind: 'singles', format: DEFAULT_FORMAT, firstServer: 'me', points }, { bounces, shots: [] });
+    expect(r.quality).toMatchObject({ endsKnown: true, endVotes: { agree: 5, disagree: 0 } });
   });
 
   test('no-ad deciding point: a serve to either box counts, with no side given', () => {
