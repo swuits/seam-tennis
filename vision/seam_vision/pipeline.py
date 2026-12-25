@@ -425,6 +425,13 @@ def analyze(
             "sightings": len(sightings),
         },
         "ball": ball_out,
+        # Only the frames where the ball was actually seen ("ball" also has short gaps filled by
+        # straight lines, which is right for drawing but wrong for fitting real flights).
+        "ballRaw": [
+            [round(i / fps + offset, 3), round(x / engine.WORK_W, 4), round(y / engine.WORK_H, 4)]
+            for i, (x, y) in enumerate(track)
+            if x is not None
+        ],
         "bounces": bounces,
         "hits": hits,
         "shots": shots,

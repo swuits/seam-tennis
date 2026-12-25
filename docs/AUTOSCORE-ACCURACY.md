@@ -177,8 +177,36 @@ SwingVision's advantage is tracking the ball in 3D, so Seam now has the pieces f
 What it doesn't do yet: on the real phone video the track breaks into about 150 "flights" a
 minute, against about 30 real shots. The tracker's detections jump between the ball, balls lying
 on the court and the next court's ball, and near the camera the ball flies almost straight down
-the line of sight. Winners didn't improve (20 of 36), so it isn't used for scoring. Next: clean
-the track first (drop still and off-court detections), then fit.
+the line of sight. Winners didn't improve (20 of 36), so it isn't used for scoring.
+
+**Track clean-up, measured (December 25).** Same 8 minutes, graded with a fairer test: each
+rally is judged with the *true* server and ends (from the decoded overlay), so one wrong or extra
+point can't flip the rest of the set. On that test the 2D scorer gets **23 of 35 (66%)**; the
+19 of 35 above loses 4 more to that knock-on effect, which is its own problem (below).
+
+| Tried | Flights/min | Rally winner (true server and ends) |
+|---|---|---|
+| 2D bounces and sound (what scoring uses) | | **23 of 35** |
+| 3D, raw track | 149 | 23 of 36 |
+| 3D, cleaned track (`src/domain/track.ts`) | 103 | 23 of 36 |
+| + spin, + shots pinned to the players' positions | 107 | 19 of 36 |
+
+- **What the clean-up found.** About 20% of the "ball" positions the worker returned were not
+  sightings at all: short gaps are filled with straight lines (good for drawing the trail), and
+  some of those lines bridge to a false detection. The worker now also returns `ballRaw`, the real
+  sightings only. Linking sightings into tracklets and dropping still or one-off ones removes
+  another fifth.
+- **Why 3D still fails here.** Shots *away* from this camera fit well (a serve came out at
+  27 m/s, landing just inside the far baseline). Shots *towards* it don't: from 4.5 m up behind
+  the baseline, a ball coming at the lens barely changes position in the picture as it nears,
+  so its distance (and so its speed) is guesswork, and the fit breaks the shot into pieces. Spin
+  and player anchors made this worse, so they were taken out again. Doing better needs a second
+  cue for depth: the ball's size in the picture (it grows as it nears), a higher camera, or a
+  learned 3D model as SwingVision uses.
+- **The knock-on problem.** Auto-scoring works out who won from which *end* won the rally, then
+  turns that into "you" or "your opponent" using its own running score (serve order, change of
+  ends). An extra or missed point flips that for the rest of the set. Telling the two players
+  apart by how they look would remove the dependency.
 
 ## Repeat it
 

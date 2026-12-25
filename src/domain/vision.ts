@@ -43,6 +43,8 @@ export interface VisionResult {
   court: VisionCourt | null;
   /** [t, x, y] — normalised image coords. */
   ball: [number, number, number][];
+  /** Only frames where the ball was really seen (`ball` also fills short gaps with straight lines). */
+  ballRaw?: [number, number, number][];
   bounces: VisionBounce[];
   hits: number[];
   /** Racket shots with the hitter's end (audio strikes minus bounce sounds). */
