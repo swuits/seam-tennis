@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   },
   action: {
     borderWidth: 1.5,
-    borderRadius: 999,
+    borderRadius: 6,
     paddingHorizontal: 14,
     justifyContent: "center",
   },

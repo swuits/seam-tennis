@@ -34,7 +34,7 @@ export default function Opponent() {
   ];
 
   return (
-    <Screen eyebrow="Head to head" title={opponent.name}>
+    <Screen title={opponent.name}>
       <Card tone="ink" style={{ marginTop: 12, padding: 20 }}>
         <Text style={[t.type.label, { color: t.color.onInk, opacity: 0.75 }]}>Your record</Text>
         <Text accessibilityLabel={`${h.wins} wins, ${h.losses} losses`} style={{ ...t.fonts.title, fontSize: 72, lineHeight: displayLine(72), letterSpacing: -1.5, color: t.color.inkAccent }}>
@@ -59,7 +59,7 @@ export default function Opponent() {
         <Text style={[t.type.small, { marginTop: 8 }]}>{matchupNote(rating.rating, theirs)}</Text>
       </Card>
 
-      <Section eyebrow="Against them" title="Your numbers">
+      <Section title="Your numbers">
         {rows.map((r) => (
           <View key={r.label} accessible accessibilityLabel={`${r.label}: ${formatPct(r.me)}`} style={{ flexDirection: 'row', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.color.hairline }}>
             <Text style={[t.type.body, { flex: 1 }]}>{r.label}</Text>

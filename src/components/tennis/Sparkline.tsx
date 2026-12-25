@@ -1,4 +1,4 @@
-/** Tiny line chart for a rating history; the last point gets a ball-yellow dot. */
+/** Tiny line chart for a rating history; the last point gets a yellow dot. */
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '@/theme';
 
@@ -18,7 +18,7 @@ export function Sparkline({ values, width = 96, height = 32, color }: { values: 
   if (!d || !last) return null;
   return (
     <Svg width={width} height={height} accessible={false}>
-      <Path d={d} stroke={color ?? t.color.text} strokeWidth={1.75} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      <Path d={d} stroke={color ?? t.color.text} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" />
       <Circle cx={last.x} cy={last.y} r={4} fill={t.color.ball} stroke={color ?? t.color.text} strokeWidth={1.5} />
     </Svg>
   );

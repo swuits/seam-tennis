@@ -14,16 +14,17 @@ import Animated, {
 } from 'react-native-reanimated';
 import { launchDelay } from '@/lib/launchClock';
 import { useTheme } from '@/theme';
-import { enterUp, springs } from '@/theme/motion';
+import { arrivals, springs } from '@/theme/motion';
+import { Enter } from './Enter';
 
 /** Wraps a block so it rises into place on mount, staggered by `index`. */
 export function Rise({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
   // On a cold start, wait until the opening uncovers the screen.
-  const [entering] = useState(() => enterUp(index, launchDelay()));
+  const [arrival] = useState(() => arrivals.up(index, launchDelay()));
   return (
-    <Animated.View entering={entering} style={style}>
+    <Enter arrival={arrival} style={style}>
       {children}
-    </Animated.View>
+    </Enter>
   );
 }
 

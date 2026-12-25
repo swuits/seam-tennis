@@ -35,8 +35,7 @@ for (const theme of ['light', 'dark', 'high contrast'] as const) {
     await expect(off).toHaveAttribute('aria-checked', 'false');
     // WCAG 1.4.11: 3:1 for the parts of a control that show its state.
     expect(await toggleContrast(page, 'Sound effects')).toBeGreaterThanOrEqual(3);
-    // Light "off" is deliberately quiet (white on pale grey, like iOS); position shows the state.
-    if (theme !== 'light') expect(await toggleContrast(page, 'Large buttons')).toBeGreaterThanOrEqual(3);
+    expect(await toggleContrast(page, 'Large buttons')).toBeGreaterThanOrEqual(3);
   });
 }
 

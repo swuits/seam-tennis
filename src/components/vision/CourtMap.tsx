@@ -54,7 +54,7 @@ export function CourtMap({ bounces, width, highlight }: Props) {
   ];
 
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={{ borderRadius: 18, overflow: 'hidden', alignSelf: 'center' }}>
+    <View accessible accessibilityRole="image" accessibilityLabel={summary} style={{ borderRadius: 6, overflow: 'hidden', alignSelf: 'center' }}>
       <Svg width={width} height={height}>
         <Rect x={0} y={0} width={width} height={height} fill={runoff} />
         <Rect x={X(-HALF_DOUBLES)} y={Y(-HALF_LENGTH)} width={HALF_DOUBLES * 2 * s} height={HALF_LENGTH * 2 * s} fill={surface} stroke={line} strokeWidth={1.5} />

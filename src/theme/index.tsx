@@ -2,11 +2,17 @@ import { createContext, ReactNode, useContext, useMemo } from "react";
 import { TextStyle, useColorScheme } from "react-native";
 import { useAppStore } from "@/store/useAppStore";
 import {
+  CourtPaint,
+  courtPaint,
+  courtPalette,
+  CourtSurface,
   dark,
   fonts,
   highContrast,
+  inkPalette,
   light,
   MIN_TOUCH,
+  Mode,
   Palette,
   radius,
   displayLine,
@@ -16,6 +22,9 @@ import {
 
 export interface Theme {
   color: Palette;
+  mode: Mode;
+  /** Set on screens that are a court: what it is painted with. */
+  court: CourtPaint | null;
   isDark: boolean;
   isHighContrast: boolean;
   space: typeof space;
@@ -43,16 +52,18 @@ export interface Theme {
 
 const build = (
   color: Palette,
-  isDark: boolean,
-  isHighContrast: boolean,
+  mode: Mode,
   large: boolean,
   reduceMotion: boolean,
+  court: CourtPaint | null = null,
 ): Theme => {
   const tabular: TextStyle = { fontVariant: ["tabular-nums"] };
   return {
     color,
-    isDark,
-    isHighContrast,
+    mode,
+    court,
+    isDark: mode !== "light" || court !== null,
+    isHighContrast: mode === "highContrast",
     space,
     radius,
     fonts,
@@ -76,8 +87,8 @@ const build = (
       },
       heading: {
         ...fonts.displayMedium,
-        fontSize: 17,
-        lineHeight: 22,
+        fontSize: 18,
+        lineHeight: 23,
         color: color.text,
       },
       body: { ...fonts.body, fontSize: 16, lineHeight: 22, color: color.text },
@@ -95,17 +106,14 @@ const build = (
       },
       label: {
         ...fonts.bodyBold,
-        fontSize: 11,
-        lineHeight: 16,
-        letterSpacing: 0.8,
-        textTransform: "uppercase",
+        fontSize: 14,
+        lineHeight: 18,
         color: color.textMuted,
       },
       score: {
         ...fonts.display,
         fontSize: 56,
         lineHeight: 60,
-        letterSpacing: displayTracking(56),
         color: color.text,
         ...tabular,
       },
@@ -113,15 +121,13 @@ const build = (
         ...fonts.numeral,
         fontSize: 44,
         lineHeight: 50,
-        letterSpacing: -1.2,
         color: color.text,
         ...tabular,
       },
       cardTitle: {
-        ...fonts.displayMedium,
-        fontSize: 22,
-        lineHeight: 27,
-        letterSpacing: displayTracking(22),
+        ...fonts.display,
+        fontSize: 26,
+        lineHeight: 30,
         color: color.text,
       },
     },
@@ -129,7 +135,7 @@ const build = (
 };
 
 const ThemeContext = createContext<Theme>(
-  build(light, false, false, false, false),
+  build(light, "light", false, false),
 );
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -143,8 +149,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => {
     const isDark =
       theme === "dark" || (theme === "system" && scheme === "dark");
-    const palette = hc ? highContrast : isDark ? dark : light;
-    return build(palette, isDark || hc, hc, largeButtons, reduceMotion);
+    const mode: Mode = hc ? "highContrast" : isDark ? "dark" : "light";
+    return build({ light, dark, highContrast }[mode], mode, largeButtons, reduceMotion);
   }, [scheme, theme, hc, largeButtons, reduceMotion]);
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
@@ -152,3 +158,52 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 }
 
 export const useTheme = (): Theme => useContext(ThemeContext);
+
+/** Repaints everything inside it to be printed on one flat poster ink. */
+export function InkTheme({
+  ink,
+  children,
+}: {
+  ink: "sun" | "sky" | "pink";
+  children: ReactNode;
+}) {
+  const { mode, touchScale, reduceMotion } = useTheme();
+  const value = useMemo(
+    () =>
+      build(
+        mode === "highContrast" ? highContrast : inkPalette(ink),
+        mode,
+        touchScale > 1,
+        reduceMotion,
+      ),
+    [ink, mode, touchScale, reduceMotion],
+  );
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
+}
+
+/** Repaints everything inside it to stand on a court: same components, the court's colours. */
+export function CourtTheme({
+  surface,
+  children,
+}: {
+  surface: CourtSurface;
+  children: ReactNode;
+}) {
+  const { mode, touchScale, reduceMotion } = useTheme();
+  const value = useMemo(
+    () =>
+      build(
+        courtPalette(surface, mode),
+        mode,
+        touchScale > 1,
+        reduceMotion,
+        courtPaint(surface, mode),
+      ),
+    [surface, mode, touchScale, reduceMotion],
+  );
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
+}

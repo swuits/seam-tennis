@@ -49,7 +49,7 @@ export function StatsTable({ stats, names }: { stats: MatchStats; names: { me: s
   return (
     <View>
       <View style={styles.head}>
-        <Text style={[t.type.label, { color: t.color.text, flex: 1 }]}><Text style={{ color: t.isHighContrast ? t.color.me : t.color.text }}>● </Text>{names.me}</Text>
+        <Text style={[t.type.label, { color: t.color.text, flex: 1 }]}><Text style={{ color: t.color.me }}>● </Text>{names.me}</Text>
         <Text style={[t.type.label, { color: t.color.text, flex: 1, textAlign: 'right' }]}>{names.opp}<Text style={{ color: t.color.opp }}> ●</Text></Text>
       </View>
       {rows.map((r) => (
@@ -81,5 +81,5 @@ const styles = StyleSheet.create({
   values: { flexDirection: 'row', alignItems: 'center' },
   val: { flex: 1, fontVariant: ['tabular-nums'] },
   label: { flex: 1.4, textAlign: 'center' },
-  bar: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 6, flexDirection: 'row' },
+  bar: { height: 8, borderRadius: 1, overflow: 'hidden', marginTop: 6, flexDirection: 'row' },
 });

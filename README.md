@@ -54,29 +54,27 @@ Accessibility was part of the design from the start:
 
 ## Design
 
-"Centre Court Editorial": a white page, near-black ink, and one optic-yellow accent used the way
-a ball is used on a court.
+While you play, Seam is a tennis court. When you're done, it's a poster.
 
-- **One typeface, the system's own.** SF Pro on Apple devices, the platform's sans elsewhere.
-  Weight and size set the hierarchy, and titles are two-tone, with the last words in grey
-  ("Every point, kept."). There are no text fonts to download.
-- **An opening worth watching.** The logo hops, spins as a real 3D ball, bounces on a line and flies
-  into the header, in about a second and without ever blocking a tap. A four-step welcome then
-  shows where to put the phone and lets you win a match point.
-- **Calm motion.** Springs you can interrupt, native push and pop with swipe-back from anywhere on
-  the screen, and quick cross-fades between tabs. Reduce Motion is respected throughout.
-- **Controls with weight.** Pill buttons sink when touched, ending a match takes a hold, and the
-  floating tab bar shrinks as you scroll.
-- **True to tennis.** The scoreboard flips its tiles like the hand-turned green boards at
-  grass-court tournaments, and each match card is a ticket whose barcode is the match itself: one bar per
-  point, tall for the ones you won.
+- **The court is the interface.** Home is a court in hard blue, clay or grass, and each box goes
+  somewhere. In a match, tap the half of the player who won the point. The ball flies to the next
+  server and the net says what the point means ("Break point, Sam").
+- **Every match prints its own poster,** with colours and a picture from its surface. They hang on
+  your wall, and you can share them as a picture.
+- **Every point is a tile.** Circles are yours, squares are theirs, and the white one is the point
+  that turned the match.
+- **An opening worth watching.** The logo spins as a real 3D ball, bounces and lands on your
+  baseline, in about a second and without ever blocking a tap. A four-step welcome then shows where
+  to put the phone and lets you win a match point.
+- **Motion you can interrupt.** Springs throughout, buttons that sink when touched, a hold to end a
+  match. Reduce Motion is respected everywhere.
 
-Light, dark and high-contrast themes share the same tokens. See [docs/DESIGN.md](docs/DESIGN.md)
-for the full system, its references and before/after screenshots.
+Light, night and high-contrast themes share the same tokens. See [docs/DESIGN.md](docs/DESIGN.md)
+for the full system and before/after screenshots.
 
-| Home | Live | Match | Passport |
+| Home | Live | Match | Wall |
 |---|---|---|---|
-| ![](docs/screens/after/01-home.png) | ![](docs/screens/after/06-live.png) | ![](docs/screens/after/07-match-summary.png) | ![](docs/screens/after/04-you-2.png) |
+| ![](docs/screens/after/01-home.png) | ![](docs/screens/after/06-live.png) | ![](docs/screens/after/07-match-summary.png) | ![](docs/screens/after/02-matches.png) |
 
 ## Quick start
 

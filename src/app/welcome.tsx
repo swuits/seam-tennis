@@ -5,12 +5,14 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useMemo, useRef, useState } from 'react';
 import { GestureResponderEvent, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LaunchTarget, useLaunch } from '@/components/brand/Launch';
 import { SeamBall } from '@/components/brand/SeamBall';
+import { CourtBackdrop } from '@/components/court/CourtBackdrop';
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { ScoringPad } from '@/components/match/ScoringPad';
 import { Button } from '@/components/ui/Button';
@@ -18,8 +20,9 @@ import { Field } from '@/components/ui/Controls';
 import { Rise } from '@/components/ui/Motion';
 import { Em, Headline } from '@/components/ui/Type';
 import { restingTurn, TURN } from '@/domain/ballGeometry';
+import { courtPlan } from '@/domain/courtPlan';
 import { matchPoint, PRACTICE_FIRST_SERVER, PRACTICE_FORMAT } from '@/domain/onboarding';
-import { currentServer, initialState, replay } from '@/domain/scoring';
+import { initialState, replay } from '@/domain/scoring';
 import { pointSound } from '@/domain/sounds';
 import { scoreCall } from '@/domain/speech';
 import { Point, Side } from '@/domain/types';
@@ -27,8 +30,9 @@ import { PlacementView } from '@/features/welcome/PlacementView';
 import { announceScore, buzz } from '@/lib/feedback';
 import { playSound } from '@/lib/sounds';
 import { useAppStore } from '@/store/useAppStore';
-import { useTheme } from '@/theme';
-import { pageIn, pageOut, springs } from '@/theme/motion';
+import { CourtTheme, useTheme } from '@/theme';
+import { Enter } from '@/components/ui/Enter';
+import { arrivals, pageOut, springs } from '@/theme/motion';
 
 const LAST = 3;
 const SMALL = 26;
@@ -36,7 +40,17 @@ const GUTTER = 24;
 const MAX_WIDTH = 480;
 const BAR = 60;
 
+/** New here: the club's hard court, until you play on something else. */
 export default function Welcome() {
+  return (
+    <CourtTheme surface="hard">
+      <StatusBar style="light" />
+      <Steps />
+    </CourtTheme>
+  );
+}
+
+function Steps() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -91,16 +105,25 @@ export default function Welcome() {
     ],
   }));
   const trackStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0.4, 1], [0, 1], 'clamp') }));
+  const courtStyle = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.7], [1, 0], 'clamp') }));
+  // The ball rests on the baseline; everything you read is on the clear run-off below it.
+  const hello = useMemo(() => {
+    const line = heroY + big * 0.46;
+    return courtPlan(width, height, { top: line - height * 1.1, bottom: height - line, side: Math.max(28, (width - 620) / 2) });
+  }, [width, height, heroY, big]);
   const doneStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0, Math.min(1, p.value / LAST)) }] }));
 
   return (
     <View style={{ flex: 1, backgroundColor: t.color.bg }}>
-      <Animated.View pointerEvents="none" style={[styles.track, { top: trackY + SMALL / 2 - 1, width: inner - lead, left: (width - inner) / 2 + lead, backgroundColor: t.color.hairline }, trackStyle]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, courtStyle]}>
+        <CourtBackdrop plan={hello} surface="hard" net={false} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.track, { top: trackY + SMALL / 2 - 2, width: inner - lead, left: (width - inner) / 2 + lead, backgroundColor: t.color.hairline }, trackStyle]}>
         <Animated.View style={[styles.done, { backgroundColor: t.color.text }, doneStyle]} />
       </Animated.View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Animated.View key={step} entering={step === 0 && forward ? undefined : pageIn(forward)} exiting={pageOut} style={{ flex: 1, paddingTop: step === 0 ? 0 : trackY + SMALL / 2 + 1 }}>
+        <Enter key={step} arrival={step === 0 && forward ? { spring: springs.settle } : arrivals.page(forward)} exiting={pageOut} style={{ flex: 1, paddingTop: step === 0 ? 0 : trackY + SMALL / 2 + 1 }}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.page, { width: column, paddingTop: step === 0 ? heroY + big / 2 + (tight ? 20 : 36) : tight ? 22 : 46, paddingBottom: insets.bottom + (tight ? 10 : 20) }]}
@@ -110,7 +133,7 @@ export default function Welcome() {
             {step === 2 ? <Placement width={inner} onNext={() => go(3)} /> : null}
             {step === 3 ? <FirstPoint me={name.trim() || 'You'} onWin={celebrate} onMatch={() => finish('/match/new')} onHome={() => finish()} /> : null}
           </ScrollView>
-        </Animated.View>
+        </Enter>
       </KeyboardAvoidingView>
 
       <View pointerEvents="none" style={{ position: 'absolute', left: width / 2 - big / 2, top: heroY - big / 2 }}>
@@ -257,28 +280,37 @@ function FirstPoint({ me, onWin, onMatch, onHome }: { me: string; onWin: () => v
         )}
       </Headline>
       <Text style={[t.type.body, { color: t.color.textMuted, marginTop: 10, marginBottom: 22 }]}>
-        {over ? 'That’s all there is to it. Seam does the counting; you play.' : 'Tap who won the point. On court you can also turn on voice and just say “my point”.'}
+        {over ? 'That’s all there is to it. Seam does the counting; you play.' : 'Tap the side that won the point. On court you can also turn on voice and just say “my point”.'}
       </Text>
-      <Scoreboard state={state} format={PRACTICE_FORMAT} names={names} />
-      <View style={styles.spacer} />
+      <ScoringPad
+        state={state}
+        format={PRACTICE_FORMAT}
+        names={names}
+        surface="hard"
+        played={points.length}
+        detailed={false}
+        onPoint={score}
+        onUndo={() => setPoints(points.slice(0, -1))}
+        canUndo={points.length > start}
+        style={styles.court}
+      />
       {over ? (
         <Rise index={2}>
           <Button testID="welcome-match" label="Start a match" size="lg" onPress={onMatch} />
           <Button testID="welcome-home" label="Look around first" variant="ghost" onPress={onHome} style={{ marginTop: 6 }} />
         </Rise>
-      ) : (
-        <ScoringPad names={names} server={currentServer(state)} detailed={false} onPoint={score} onUndo={() => setPoints(points.slice(0, -1))} canUndo={points.length > start} />
-      )}
+      ) : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  court: { minHeight: 380, marginHorizontal: -GUTTER, marginBottom: 14 },
   page: { flexGrow: 1, alignSelf: 'center', paddingHorizontal: GUTTER },
   centred: { textAlign: 'center' },
   spacer: { flex: 1, minHeight: 16 },
   ball: { position: 'absolute', left: 0, top: 0 },
-  track: { position: 'absolute', height: 2, borderRadius: 1, overflow: 'hidden' },
-  done: { height: 2, transformOrigin: 'left' },
+  track: { position: 'absolute', height: 4, overflow: 'hidden' },
+  done: { height: 4, transformOrigin: 'left' },
   back: { position: 'absolute', width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

@@ -11,9 +11,6 @@
  */
 import {
   FadeIn,
-  FadeInDown,
-  FadeInLeft,
-  FadeInRight,
   FadeOut,
   LinearTransition,
   ReduceMotion,
@@ -32,13 +29,34 @@ export const springs = {
   },
 } satisfies Record<string, WithSpringConfig>;
 
-/** Staggered entrance for stacked content (cards, rows). */
-export const enterUp = (index = 0, wait = 0) =>
-  FadeInDown.springify(420)
-    .dampingRatio(1)
-    .withInitialValues({ transform: [{ translateY: 14 }] })
-    .delay(wait + Math.min(index, 8) * 55)
-    .reduceMotion(ReduceMotion.System);
+/** Where something arrives from, for `Enter`. */
+export interface Arrival {
+  x?: number;
+  y?: number;
+  rotate?: number;
+  delay?: number;
+  spring: WithSpringConfig;
+}
+
+export const arrivals = {
+  /** Stacked content (cards, rows): a small rise, one after another. */
+  up: (index = 0, wait = 0): Arrival => ({ y: 14, delay: wait + Math.min(index, 8) * 55, spring: springs.settle }),
+  /** A whole screen's content on first open. */
+  screen: { y: 10, spring: { ...springs.settle, duration: 460 } } as Arrival,
+  /** Steps of a flow: the next page comes in from the side you're heading to. */
+  page: (forward: boolean): Arrival => ({ x: forward ? 44 : -44, delay: 60, spring: springs.settle }),
+  /** A poster going up on the wall: it swings in a little askew and settles straight. */
+  poster: (index = 0): Arrival => ({
+    y: 46,
+    rotate: [-5, 4, -3, 5][index % 4],
+    delay: 60 + Math.min(index, 6) * 80,
+    spring: { ...springs.lively, duration: 560 },
+  }),
+  /** A new number rolling onto the court. */
+  roll: (by: number): Arrival => ({ y: by, spring: { ...springs.lively, dampingRatio: 0.8 } }),
+  /** Lines printing down a slip. */
+  line: (index: number): Arrival => ({ y: -6, delay: 80 + index * 60, spring: springs.snappy }),
+};
 
 export const fadeIn = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 export const fadeOut = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
@@ -53,12 +71,6 @@ export const sheetOut = SlideOutDown.springify(300)
 
 /** Press feedback scale: applied on touch-down, released with `snappy`. */
 export const PRESS_SCALE = 0.965;
-
-/** A whole screen's content settling in on first open: a short fade with a small rise. */
-export const screenIn = FadeInDown.springify(460)
-  .dampingRatio(1)
-  .withInitialValues({ transform: [{ translateY: 10 }] })
-  .reduceMotion(ReduceMotion.System);
 
 /**
  * Lists that change in place (filters, deleted points, rows that expand): new rows fade in,
@@ -75,14 +87,7 @@ export const listLayout = LinearTransition.springify(380)
   .dampingRatio(1)
   .reduceMotion(ReduceMotion.System);
 
-/** Steps of a flow: the next page comes in from the side you're heading to, the old one gives way. */
-export const pageIn = (forward: boolean) =>
-  (forward ? FadeInRight : FadeInLeft)
-    .springify(420)
-    .dampingRatio(1)
-    .withInitialValues({ transform: [{ translateX: forward ? 44 : -44 }] })
-    .delay(60)
-    .reduceMotion(ReduceMotion.System);
+/** The step you leave gives way at once. */
 export const pageOut = FadeOut.duration(110).reduceMotion(ReduceMotion.System);
 
 /** Switching tabs: a quick cross-fade, like the system apps. */

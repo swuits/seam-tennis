@@ -60,6 +60,8 @@ export interface Settings {
   onboarded: boolean;
   /** Back up and upload video only on Wi-Fi: an hour of video is over 1 GB. */
   wifiOnlyUploads: boolean;
+  /** The surface the app is painted in until a match says otherwise. Unset: your last match's. */
+  court?: NonNullable<Match['surface']>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

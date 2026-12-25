@@ -19,7 +19,8 @@ const label = process.argv[2] ?? 'current';
 const dark = process.argv.includes('--dark');
 // Light and dark can run side by side, next to this checkout's e2e server.
 const PORT = checkoutPort(process.cwd()) + (dark ? 2000 : 1000);
-const out = `docs/screens/${label}${dark ? '-dark' : ''}`;
+/** A folder name under docs/screens, or a full path. */
+const out = path.resolve('docs/screens', `${label}${dark ? '-dark' : ''}`);
 mkdirSync(out, { recursive: true });
 
 // Deterministic PRNG so every run produces the same demo match.
@@ -65,12 +66,17 @@ const state = {
     o1: { id: 'o1', name: 'Carlos', createdAt: day(30) },
     o2: { id: 'o2', name: 'Jannik', createdAt: day(20) },
     o3: { id: 'o3', name: 'Dad', createdAt: day(10) },
+    o4: { id: 'o4', name: 'Venus', createdAt: day(12) },
+    o5: { id: 'o5', name: 'Alexander', createdAt: day(16) },
   },
   matches: {
     m1: match('m1', 'Carlos', 'o1', 1, 0.62, 40, 'finished', { surface: 'clay', location: 'Club courts' }),
     m2: match('m2', 'Jannik', 'o2', 4, 0.4, 40, 'finished', { surface: 'hard' }),
     m3: match('m3', 'Dad', 'o3', 9, 0.75, 40, 'finished', { surface: 'grass' }),
-    m4: match('m4', 'Carlos', 'o1', 0, 0.55, 7, 'live'),
+    m4: match('m4', 'Carlos', 'o1', 0, 0.55, 7, 'live', { surface: 'clay' }),
+    m5: match('m5', 'Venus', 'o4', 12, 0.55, 40, 'finished', { surface: 'indoor', location: 'Riverside dome' }),
+    m6: match('m6', 'Alexander', 'o5', 16, 0.5, 40, 'finished', { surface: 'clay', location: undefined }),
+    m7: match('m7', 'Jannik', 'o2', 24, 0.65, 40, 'finished', { surface: 'grass', location: 'Queens Road' }),
   },
   sessions: {
     s1: {
@@ -149,9 +155,9 @@ try {
     ['10-settings', '/settings'],
     ['11-sign-in', '/auth'],
   ];
-  for (const [name, path] of shots) {
+  const shoot = async (page, name, path) => {
     await page.goto(`http://localhost:${PORT}${path}`);
-    await page.waitForTimeout(1900); // Entrances and rolling numbers have settled.
+    await page.waitForTimeout(3600); // Entrances and rolling numbers have settled.
     if (name === '06-live') await cameraPicture(page);
     await page.screenshot({ path: `${out}/${name}.png` });
     // React Native Web scrolls inside a container, not the page: scroll it and keep shooting.
@@ -166,15 +172,25 @@ try {
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${out}/${name}-${k}.png` });
     }
-  }
-  await page.goto(`http://localhost:${PORT}/welcome`);
-  const steps = [['12-welcome'], ['13-welcome-name', 'welcome-start'], ['14-welcome-placement', 'welcome-named'], ['15-welcome-point', 'welcome-placed']];
-  for (const [name, button] of steps) {
-    if (button) await page.getByTestId(button).click();
-    await page.waitForTimeout(2300);
-    await page.screenshot({ path: `${out}/${name}.png` });
-  }
-  console.log(`saved ${shots.length + steps.length} screens to ${out}`);
+  };
+  const welcome = async (page) => {
+    await page.goto(`http://localhost:${PORT}/welcome`);
+    const steps = [['12-welcome'], ['13-welcome-name', 'welcome-start'], ['14-welcome-placement', 'welcome-named'], ['15-welcome-point', 'welcome-placed']];
+    for (const [name, button] of steps) {
+      if (button) await page.getByTestId(button).click();
+      await page.waitForTimeout(2300);
+      await page.screenshot({ path: `${out}/${name}.png` });
+    }
+  };
+  // A few pages at a time: quick, without starving the machine that draws them.
+  const jobs = [...shots.map(([name, path]) => (p) => shoot(p, name, path)), welcome];
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      const own = await ctx.newPage();
+      for (let job = jobs.shift(); job; job = jobs.shift()) await job(own);
+    }),
+  );
+  console.log(`saved ${shots.length + 4} screens to ${out}`);
 } finally {
   await browser?.close();
   server.kill();

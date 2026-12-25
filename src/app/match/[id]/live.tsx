@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCourtSurface } from '@/components/court/useCourtSurface';
 import { PointPrompt } from '@/components/match/PointPrompt';
-import { Scoreboard } from '@/components/match/Scoreboard';
 import { ScoringPad } from '@/components/match/ScoringPad';
 import { Recorder } from '@/components/recorder/Recorder';
 import { Button } from '@/components/ui/Button';
@@ -13,18 +14,29 @@ import { PulseDot } from '@/components/ui/Motion';
 import { Em } from '@/components/ui/Type';
 import { liveScoreProps } from '@/domain/liveScore';
 import { ballChangePoints, UMPIRE } from '@/domain/lore';
-import { currentServer } from '@/domain/scoring';
 import { buzz } from '@/lib/feedback';
 import { liveScore } from '@/lib/live/scoreActivity';
 import { playSound } from '@/lib/sounds';
-import { fadeIn, fadeOut } from '@/theme/motion';
+import { sheetIn, sheetOut } from '@/theme/motion';
+import { CourtSurface } from '@/theme/tokens';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
 import { useAppStore } from '@/store/useAppStore';
-import { useTheme } from '@/theme';
+import { CourtTheme, useTheme } from '@/theme';
 
+/** The whole screen is the court this match is played on. */
 export default function LiveMatch() {
-  const t = useTheme();
   const { id, record } = useLocalSearchParams<{ id: string; record?: string }>();
+  const surface = useCourtSurface(useAppStore((s) => s.matches[id]));
+  return (
+    <CourtTheme surface={surface}>
+      <StatusBar style="light" />
+      <LiveCourt id={id} record={record} surface={surface} />
+    </CourtTheme>
+  );
+}
+
+function LiveCourt({ id, record, surface }: { id: string; record?: string; surface: CourtSurface }) {
+  const t = useTheme();
   const [recordVideo] = useState(record !== '0');
   const [recording, setRecording] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -105,18 +117,30 @@ export default function LiveMatch() {
       onStrike={live.onStrike}
       onLevel={live.setLevel}
       onError={setError}
-      style={landscape ? { flex: 1 } : { height: Math.min(260, height * 0.3) }}
+      style={landscape ? { flex: 1 } : { height: Math.min(240, height * 0.24), minHeight: 0 }}
     />
   );
 
   const controls = (
-    <View style={{ gap: 12 }}>
-      <Scoreboard state={state} format={match.format} names={names} />
+    <View style={{ flex: 1 }}>
+      <ScoringPad
+        state={state}
+        format={match.format}
+        names={names}
+        surface={surface}
+        played={match.points.length}
+        detailed={live.settings.detailedTagging}
+        call={newBalls ? UMPIRE.newBalls : pointCount === 0 && recording ? UMPIRE.quiet : undefined}
+        onPoint={(w, d) => live.scorePoint(w, d)}
+        onUndo={live.undo}
+        canUndo={match.points.length > 0}
+      />
       {live.pending && !finished ? (
-        <PointPrompt detected={live.pending} names={names} onWinner={(s) => live.scorePoint(s, {}, live.pending)} onDismiss={live.dismissPending} />
+        <View style={styles.sheet}>
+          <PointPrompt detected={live.pending} names={names} onWinner={(s) => live.scorePoint(s, {}, live.pending)} onDismiss={live.dismissPending} />
+        </View>
       ) : finished ? (
-        <View style={{ gap: 10 }}>
-          <Text style={t.type.label}>Game, set and match</Text>
+        <Animated.View entering={sheetIn} exiting={sheetOut} style={[styles.sheet, styles.done, { backgroundColor: t.color.surface, borderColor: t.color.outline, borderWidth: t.isHighContrast ? 2 : 0 }]}>
           <Text accessibilityRole="header" style={t.type.title}>
             {state.winner === 'me' ? (
               <>
@@ -128,19 +152,10 @@ export default function LiveMatch() {
               </>
             )}
           </Text>
-          <Button label="See stats & replay" size="lg" onPress={finish} />
-          <Button label="Undo last point" variant="secondary" onPress={live.undo} />
-        </View>
-      ) : (
-        <ScoringPad
-          names={names}
-          server={currentServer(state)}
-          detailed={live.settings.detailedTagging}
-          onPoint={(w, d) => live.scorePoint(w, d)}
-          onUndo={live.undo}
-          canUndo={match.points.length > 0}
-        />
-      )}
+          <Button label="See stats & replay" size="lg" variant="ball" onPress={finish} />
+          <Button label="Undo last point" variant="ghost" onPress={live.undo} />
+        </Animated.View>
+      ) : null}
     </View>
   );
 
@@ -170,16 +185,10 @@ export default function LiveMatch() {
       {error ? <Text style={[t.type.small, { color: t.color.danger, paddingHorizontal: 16 }]}>{error}</Text> : null}
       {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
       {live.secondServe ? <Text style={[t.type.label, { color: t.color.danger, paddingHorizontal: 16 }]}>Second serve</Text> : null}
-      {newBalls || (pointCount === 0 && recording && !finished) ? (
-        <Animated.View entering={fadeIn} exiting={fadeOut} style={[styles.call, { borderColor: t.color.hairline, backgroundColor: t.color.surface }]} accessible accessibilityLiveRegion="polite">
-          <View style={[styles.callBall, { backgroundColor: t.color.ball }]} />
-          <Text style={{ ...t.fonts.quote, fontSize: 18, color: t.color.text }}>{newBalls ? UMPIRE.newBalls : UMPIRE.quiet}</Text>
-        </Animated.View>
-      ) : null}
 
       <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
         {recordVideo ? <View style={landscape ? { flex: 1.3 } : null}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
-        <View style={landscape ? { flex: 1 } : { flex: 1, justifyContent: 'flex-end' }}>{controls}</View>
+        <View style={{ flex: 1 }}>{controls}</View>
       </View>
     </SafeAreaView>
   );
@@ -189,9 +198,9 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   topBtn: { paddingHorizontal: 14, justifyContent: 'center' },
   hold: { minHeight: 40, paddingHorizontal: 16 },
-  call: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, marginTop: 6 },
-  callBall: { width: 10, height: 10, borderRadius: 5 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   level: { width: 48, height: 6, borderRadius: 3, overflow: 'hidden' },
-  body: { flex: 1, padding: 16, gap: 16 },
+  body: { flex: 1, marginTop: 6 },
+  sheet: { position: 'absolute', left: 14, right: 14, bottom: 14 },
+  done: { borderRadius: 8, padding: 18, gap: 10 },
 });

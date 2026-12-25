@@ -1,3 +1,4 @@
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -10,6 +11,7 @@ import { prepareSounds } from "@/lib/sounds";
 import { AutoSync } from "@/features/sync/AutoSync";
 import { useAppStore } from "@/store/useAppStore";
 import { ThemeProvider, useTheme } from "@/theme";
+import { fontFiles } from "@/theme/tokens";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -87,7 +89,22 @@ function Navigator() {
 
 const LOAD_LIMIT_MS = 3000;
 
-/** True once saved data is read, so the first screen is the right one (theme, welcome or Home). */
+/**
+ * True once the lettering is loaded and saved data is read, so the first screen is the right one
+ * (theme, welcome or Home) and never changes typeface in front of you.
+ */
+function useAppReady(): boolean {
+  const [lettered, failed] = useFonts(fontFiles);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const limit = setTimeout(() => setLate(true), LOAD_LIMIT_MS);
+    return () => clearTimeout(limit);
+  }, []);
+  const stored = useStoreReady();
+  // Without its fonts the app still works in the system's: better than waiting any longer.
+  return stored && (lettered || failed !== null || late);
+}
+
 function useStoreReady(): boolean {
   const [ready, setReady] = useState(() => useAppStore.persist.hasHydrated());
   useEffect(() => {
@@ -106,7 +123,7 @@ function useStoreReady(): boolean {
 }
 
 export default function RootLayout() {
-  const ready = useStoreReady();
+  const ready = useAppReady();
   useEffect(() => {
     void prepareSounds();
   }, []);

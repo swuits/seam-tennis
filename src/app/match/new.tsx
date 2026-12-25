@@ -29,7 +29,7 @@ export default function NewMatch() {
   const [finalSet, setFinalSet] = useState<FinalSetRule>(PRESETS.standard.format.finalSet);
   const [firstServer, setFirstServer] = useState<Side>('me');
   const [record, setRecord] = useState(quick !== '1');
-  const [surface, setSurface] = useState<Surface | undefined>();
+  const [surface, setSurface] = useState<Surface | undefined>(() => useAppStore.getState().settings.court);
   const [location, setLocation] = useState('');
   const [error, setError] = useState<string | undefined>();
 

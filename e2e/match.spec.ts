@@ -25,9 +25,9 @@ async function startMatch(page: Page, opponent = 'Alex'): Promise<void> {
   await expect(page.getByTestId('point-me')).toBeVisible();
 }
 
-test('home renders the hero and primary actions', async ({ page }) => {
+test('home is a court with the way into a match on it', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Every point, kept.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Center court' })).toBeVisible();
   await expect(page.getByTestId('start-match')).toBeVisible();
 });
 

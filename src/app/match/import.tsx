@@ -21,8 +21,9 @@ import { importRecordedMatch } from "@/lib/importMatch";
 import { PickedVideo, pickVideo, PickSource } from "@/lib/video/pickVideo";
 import { useAppStore } from "@/store/useAppStore";
 import Animated from "react-native-reanimated";
+import { Enter } from "@/components/ui/Enter";
 import { useTheme } from "@/theme";
-import { fadeIn, fadeOut, screenIn } from "@/theme/motion";
+import { fadeIn, fadeOut, arrivals } from "@/theme/motion";
 
 function Preview({ uri }: { uri: string }) {
   const player = useVideoPlayer({ uri }, (p) => {
@@ -109,7 +110,7 @@ export default function ImportMatch() {
       </Text>
 
       {video ? (
-        <Animated.View key={video.uri} entering={screenIn}>
+        <Enter key={video.uri} arrival={arrivals.screen}>
           <Card style={{ padding: 0, overflow: "hidden", marginBottom: 16 }}>
             <Preview uri={video.uri} />
             <View style={{ padding: 14, gap: 4 }}>
@@ -130,7 +131,7 @@ export default function ImportMatch() {
               </View>
             </View>
           </Card>
-        </Animated.View>
+        </Enter>
       ) : (
         <Animated.View entering={fadeIn}>
           <Card style={{ marginBottom: 16, gap: 10 }}>

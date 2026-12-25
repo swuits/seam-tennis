@@ -29,7 +29,7 @@ export function HoldButton({ label, a11yLabel, onConfirm, holdMs = 900, tone = '
   const fired = useRef(false);
   const fg = tone === 'danger' ? t.color.danger : t.color.text;
   const fillColor = tone === 'danger' ? t.color.danger : t.color.primary;
-  const onFill = tone === 'danger' ? '#FFFFFF' : t.color.onPrimary;
+  const onFill = tone === 'danger' ? t.color.surface : t.color.onPrimary;
 
   const confirm = () => {
     if (fired.current) return;
@@ -77,8 +77,8 @@ export function HoldButton({ label, a11yLabel, onConfirm, holdMs = 900, tone = '
 }
 
 const styles = StyleSheet.create({
-  base: { borderRadius: 999, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', paddingHorizontal: 20 },
-  label: { fontSize: 15, letterSpacing: -0.1 },
+  base: { borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', paddingHorizontal: 20 },
+  label: { fontSize: 16 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   fillInner: { flex: 1 },
   over: { position: 'absolute' },

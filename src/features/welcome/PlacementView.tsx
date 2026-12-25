@@ -134,7 +134,7 @@ function Rail({ h, height }: { h: SharedValue<number>; height: number }) {
 }
 
 const styles = StyleSheet.create({
-  finder: { borderRadius: 24, overflow: 'hidden', backgroundColor: '#2F6B57' },
+  finder: { borderRadius: 8, overflow: 'hidden', backgroundColor: '#2F6B57' },
   caption: { flexDirection: 'row', gap: 12, marginTop: 14, minHeight: 44 },
   rail: { position: 'absolute', right: 26, top: 24, bottom: 24, width: 34, alignItems: 'center', justifyContent: 'flex-end' },
   post: { position: 'absolute', top: 0, bottom: 0, width: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.45)' },

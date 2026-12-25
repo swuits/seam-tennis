@@ -2,8 +2,8 @@
  * Tactile button (after dqnamo's "Tactile Button" study): a shaped face sitting on a firm
  * lip. On touch-down the face sinks onto the lip, so the press is felt before release.
  *
- * Variants: `primary` (ink pill — the main action on any screen), `secondary` (white with a
- * hairline), `ghost`, `danger`, `ball` (optic yellow, used once per screen at most).
+ * Variants: `primary` (the main action on a screen), `secondary` (outlined), `ghost`, `danger`,
+ * `ball` (sun yellow, used once per screen at most).
  */
 import { ReactNode, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
@@ -33,11 +33,11 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
   const [focused, setFocused] = useState(false);
   const sink = useSharedValue(0);
   const palette: Record<Variant, { bg: string; fg: string; border: string; lip: string }> = {
-    primary: { bg: t.color.primary, fg: t.color.onPrimary, border: t.color.primary, lip: t.isDark ? '#9EA3AB' : '#000000' },
-    secondary: { bg: t.color.surface, fg: t.color.text, border: t.color.hairline, lip: t.color.hairline },
+    primary: { bg: t.color.primary, fg: t.color.onPrimary, border: t.color.primary, lip: t.color.primaryLip },
+    secondary: { bg: t.color.surface, fg: t.color.text, border: t.color.outline, lip: t.color.outline },
     ghost: { bg: 'transparent', fg: t.color.text, border: 'transparent', lip: 'transparent' },
     danger: { bg: t.color.surface, fg: t.color.danger, border: t.color.danger, lip: t.color.danger },
-    ball: { bg: t.color.ball, fg: t.color.onBall, border: t.color.ball, lip: '#B5C91F' },
+    ball: { bg: t.color.ball, fg: t.color.onBall, border: t.color.ball, lip: t.color.ballLip },
   };
   const c = palette[variant];
   const tactile = variant !== 'ghost' && !t.reduceMotion && !t.isHighContrast;
@@ -74,7 +74,7 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
             paddingHorizontal: size === 'sm' ? 16 : 22,
             backgroundColor: c.bg,
             borderColor: focused ? t.color.focus : c.border,
-            borderWidth: focused ? 2.5 : variant === 'secondary' || variant === 'danger' || t.isHighContrast ? 1 : 0,
+            borderWidth: focused ? 3 : variant === 'secondary' || variant === 'danger' || t.isHighContrast ? 2 : 0,
           },
           tactile ? face : null,
         ]}
@@ -84,7 +84,7 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
         ) : (
           <View style={styles.row}>
             {icon}
-            <Text style={{ color: c.fg, ...t.fonts.bodyBold, fontSize: size === 'lg' ? 17 : size === 'sm' ? 14 : 16, letterSpacing: -0.1 }}>{label}</Text>
+            <Text style={{ color: c.fg, ...t.fonts.bodyBold, fontSize: size === 'lg' ? 19 : size === 'sm' ? 15 : 17 }}>{label}</Text>
           </View>
         )}
       </Animated.View>
@@ -93,7 +93,7 @@ export function Button({ label, onPress, variant = 'primary', icon, hint, disabl
 }
 
 const styles = StyleSheet.create({
-  face: { borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  lip: { borderRadius: 999 },
+  face: { borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  lip: { borderRadius: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

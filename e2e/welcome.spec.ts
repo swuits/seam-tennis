@@ -32,7 +32,7 @@ test.describe('a new player', () => {
 
     await page.goto('/');
     await expect(page.getByTestId('start-match')).toBeVisible();
-    await expect(page.getByText(/, Robin$/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Robin’s court' })).toBeVisible();
     await expect(page.getByText('Your matches will show up here.')).toHaveCount(0);
     await page.goto('/matches');
     // The practice point is never saved as a match.
@@ -98,7 +98,7 @@ test('replaying the welcome from Settings returns to Home and keeps the name', a
   await expect(page.getByTestId('welcome-skip')).toHaveCount(1);
   await page.getByTestId('welcome-skip').click();
   await expect(page.getByTestId('start-match')).toBeVisible();
-  await expect(page.getByText(/, Robin$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Robin’s court' })).toBeVisible();
 });
 
 test('the opening never blocks a tap', async ({ page }) => {
@@ -108,7 +108,7 @@ test('the opening never blocks a tap', async ({ page }) => {
   await expect(page.getByTestId('begin-match')).toBeVisible();
 });
 
-test('the opening ends with the logo in the header, and does not replay on reload', async ({ page }) => {
+test('the opening ends with the ball on your baseline, and does not replay on reload', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('opening')).toHaveCount(0, { timeout: 4000 });
   await expect(page.locator('#boot')).toHaveCount(0);

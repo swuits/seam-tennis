@@ -1,10 +1,9 @@
 /**
- * Editorial type helpers.
+ * Poster type helpers.
  *
- * - <Headline>Every point, <Em>kept.</Em></Headline>: bold title whose last words drop to grey,
- *   the two-tone headline Apple uses on its product pages.
- * - <Eyebrow>: tiny letter-spaced label above titles and sections.
- * - <Numeral value="63.4" unit="%" />: big light number whose decimals and unit are dimmed,
+ * - <Headline>Every point, <Em>kept.</Em></Headline>: poster title whose last words change colour.
+ * - <Eyebrow>: the name of a number or a small block.
+ * - <Numeral value="63.4" unit="%" />: big number whose decimals and unit are dimmed,
  *   so the eye reads the whole number first.
  */
 import { ReactNode, useEffect, useState } from "react";
@@ -22,7 +21,7 @@ import { displayLine, displayTracking } from "@/theme/tokens";
 
 export function Em({ children }: { children: ReactNode }) {
   const t = useTheme();
-  return <Text style={{ color: t.color.textMuted }}>{children}</Text>;
+  return <Text style={{ color: t.color.accent }}>{children}</Text>;
 }
 
 export function Headline({
@@ -105,7 +104,7 @@ export function Numeral({
         {
           fontSize: size,
           lineHeight: Math.round(size * 1.14),
-          letterSpacing: -size * 0.036,
+          letterSpacing: -size * 0.01,
         },
         color ? { color } : null,
         style,
@@ -183,7 +182,7 @@ export function Odometer({
   const face: TextStyle = {
     ...t.type.numeral,
     fontSize: size,
-    letterSpacing: -size * 0.036,
+    letterSpacing: -size * 0.01,
     lineHeight: height,
   };
   if (t.reduceMotion)

@@ -39,13 +39,12 @@ export function Barcode({ points, width, height = 26, color }: { points: readonl
 
 export function Ticket({ children, stub, style, accent }: { children: ReactNode; stub?: ReactNode; style?: StyleProp<ViewStyle>; accent?: string }) {
   const t = useTheme();
-  const notch = { backgroundColor: t.color.bg, borderColor: t.color.border, borderWidth: t.isHighContrast ? 1.5 : StyleSheet.hairlineWidth };
+  const notch = { backgroundColor: t.color.bg, borderColor: t.color.border, borderWidth: t.isHighContrast ? 1.5 : 0 };
   return (
     <View
       style={[
         styles.card,
-        { backgroundColor: t.color.surface, borderColor: t.isHighContrast ? t.color.border : t.color.border, borderWidth: t.isHighContrast ? 1.5 : StyleSheet.hairlineWidth },
-        !t.isDark && !t.isHighContrast ? styles.shadow : null,
+        { backgroundColor: t.color.surfaceAlt, borderColor: t.color.border, borderWidth: t.isHighContrast ? 1.5 : 0 },
         style,
       ]}
     >
@@ -66,8 +65,7 @@ export function Ticket({ children, stub, style, accent }: { children: ReactNode;
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 22, marginBottom: 12, overflow: 'visible' },
-  shadow: { shadowColor: '#0E0F12', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
+  card: { borderRadius: 6, marginBottom: 12, overflow: 'visible' },
   accent: { position: 'absolute', left: 18, top: 0, width: 28, height: 3, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
   body: { padding: 18, paddingBottom: 14 },
   perf: { height: 18, justifyContent: 'center' },

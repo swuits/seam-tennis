@@ -20,7 +20,7 @@ import {
   selectSessions,
   useAppStore,
 } from "@/store/useAppStore";
-import { useTheme } from "@/theme";
+import { InkTheme, useTheme } from "@/theme";
 
 const clampInt = (
   v: string,
@@ -79,7 +79,6 @@ export default function Profile() {
 
   return (
     <Screen
-      eyebrow="Player profile"
       compactTitle={myName || "You"}
       title={
         myName ? (
@@ -91,50 +90,17 @@ export default function Profile() {
         )
       }
     >
-      <Card style={{ marginTop: 16, padding: 20 }}>
-        <View style={styles.ratingHead}>
-          <View>
-            <Eyebrow>Seam rating</Eyebrow>
-            <Numeral
-              value={rating.rating.toLocaleString()}
-              size={56}
-              style={{ marginTop: 4 }}
-            />
-          </View>
-          <Sparkline
-            values={[1500, ...rating.history.map((h) => h.rating)]}
-            width={120}
-            height={48}
-          />
-        </View>
-        <Text style={[t.type.small, { marginTop: 6 }]}>
-          Elo, weighted by games won (like UTR). Everyone starts at 1,500.
-          {rating.history.length
-            ? ` Peak ${rating.peak.toLocaleString()}.`
-            : " Finish a match to get rated."}
-        </Text>
-        <View style={[styles.kpis, { borderTopColor: t.color.hairline }]}>
-          {[
-            { label: "Matches", value: String(matches.length) },
-            { label: "Record", value: `${record.wins}–${record.losses}` },
-            { label: "Sessions", value: String(sessions.length) },
-          ].map((k) => (
-            <View
-              key={k.label}
-              style={{ flex: 1 }}
-              accessible
-              accessibilityLabel={`${k.label}: ${k.value}`}
-            >
-              <Eyebrow>{k.label}</Eyebrow>
-              <Numeral value={k.value} size={26} style={{ marginTop: 2 }} />
-            </View>
-          ))}
-        </View>
-      </Card>
+      <InkTheme ink="sun">
+        <RatingCard
+          rating={rating}
+          record={record}
+          matches={matches.length}
+          sessions={sessions.length}
+        />
+      </InkTheme>
 
       <Section
-        eyebrow="Passport"
-        title={`Stamps · ${stamps.length} of ${Object.keys(STAMPS).length}`}
+        title={`${stamps.length} of ${Object.keys(STAMPS).length} stamps`}
       >
         <View style={styles.stamps}>
           {(Object.keys(STAMPS) as StampId[]).map((id) => (
@@ -269,6 +235,62 @@ export default function Profile() {
         />
       </Section>
     </Screen>
+  );
+}
+
+function RatingCard({
+  rating,
+  record,
+  matches,
+  sessions,
+}: {
+  rating: ReturnType<typeof computeRating>;
+  record: ReturnType<typeof winLossRecord>;
+  matches: number;
+  sessions: number;
+}) {
+  const t = useTheme();
+  return (
+    <Card style={{ marginTop: 16, padding: 20 }}>
+      <View style={styles.ratingHead}>
+        <View>
+          <Eyebrow>Seam rating</Eyebrow>
+          <Numeral
+            value={rating.rating.toLocaleString()}
+            size={56}
+            style={{ marginTop: 4 }}
+          />
+        </View>
+        <Sparkline
+          values={[1500, ...rating.history.map((h) => h.rating)]}
+          width={120}
+          height={48}
+        />
+      </View>
+      <Text style={[t.type.small, { marginTop: 6 }]}>
+        Elo, weighted by games won (like UTR). Everyone starts at 1,500.
+        {rating.history.length
+          ? ` Peak ${rating.peak.toLocaleString()}.`
+          : " Finish a match to get rated."}
+      </Text>
+      <View style={[styles.kpis, { borderTopColor: t.color.hairline }]}>
+        {[
+          { label: "Matches", value: String(matches) },
+          { label: "Record", value: `${record.wins}–${record.losses}` },
+          { label: "Sessions", value: String(sessions) },
+        ].map((k) => (
+          <View
+            key={k.label}
+            style={{ flex: 1 }}
+            accessible
+            accessibilityLabel={`${k.label}: ${k.value}`}
+          >
+            <Eyebrow>{k.label}</Eyebrow>
+            <Numeral value={k.value} size={26} style={{ marginTop: 2 }} />
+          </View>
+        ))}
+      </View>
+    </Card>
   );
 }
 
