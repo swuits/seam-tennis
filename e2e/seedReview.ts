@@ -35,13 +35,19 @@ export const MATCH = {
   comments: [{ id: 'c1', t: 4.2, author: 'Coach', body: 'Early take-back', createdAt: '2026-12-01T12:00:00.000Z' }],
 };
 
-/** Put a match with three video parts (each a copy of `file`) and its analysis on this device. */
-export async function seedReview(page: Page, file = path.join(__dirname, 'fixtures', 'two-seconds.mp4')): Promise<void> {
+/** `padMb` makes each file bigger without changing the video, to pass the upload limit.
+ *  Put a match with three video parts (each a copy of `file`) and its analysis on this device. */
+export async function seedReview(page: Page, file = path.join(__dirname, 'fixtures', 'two-seconds.mp4'), padMb = 0): Promise<void> {
   const clip = readFileSync(file).toString('base64');
   await page.goto('/');
   await page.evaluate(
-    async ({ clip, match, vision, partSec }) => {
+    async ({ clip, match, vision, partSec, padMb }) => {
       const bytes = Uint8Array.from(atob(clip), (c) => c.charCodeAt(0));
+      const pad = new Uint8Array(padMb * 1024 * 1024); // an MP4 "free" box: players skip it
+      if (padMb) {
+        new DataView(pad.buffer).setUint32(0, pad.length);
+        pad.set([0x66, 0x72, 0x65, 0x65], 4);
+      }
       const db = await new Promise<IDBDatabase>((ok, no) => {
         const r = indexedDB.open('seam-video', 1);
         r.onupgradeneeded = () => ['segments', 'chunks'].forEach((s) => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s));
@@ -51,7 +57,7 @@ export async function seedReview(page: Page, file = path.join(__dirname, 'fixtur
       const video = [0, 1, 2].map((index) => ({ index, uri: `idb://${match.id}/${index}`, offset: index * partSec, duration: partSec }));
       await new Promise<void>((ok, no) => {
         const t = db.transaction('segments', 'readwrite');
-        video.forEach((v) => t.objectStore('segments').put(new Blob([bytes], { type: 'video/mp4' }), v.uri.slice(6)));
+        video.forEach((v) => t.objectStore('segments').put(new Blob([bytes, pad], { type: 'video/mp4' }), v.uri.slice(6)));
         t.oncomplete = () => ok();
         t.onerror = () => no(t.error);
       });
@@ -61,6 +67,6 @@ export async function seedReview(page: Page, file = path.join(__dirname, 'fixtur
         JSON.stringify({ version: 1, state: { matches: { [match.id]: { ...match, video } }, vision: { [match.id]: { status: 'done', progress: 1, result: vision } } } }),
       );
     },
-    { clip, match: MATCH, vision: VISION, partSec: PART_SEC },
+    { clip, match: MATCH, vision: VISION, partSec: PART_SEC, padMb },
   );
 }

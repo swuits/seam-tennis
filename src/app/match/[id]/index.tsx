@@ -18,6 +18,8 @@ import { ballChangePoints, matchStamps, SURFACES } from '@/domain/lore';
 import { replay, setLabel } from '@/domain/scoring';
 import { computeStats } from '@/domain/stats';
 import { formatClock } from '@/domain/video';
+import { needsCoachCopy } from '@/features/share/coachCopy';
+import { ShareLinkCard } from '@/features/share/ShareLinkCard';
 import { useAuth } from '@/lib/auth';
 import { backupVideo, createShareLink, findPointsInVideo } from '@/lib/cloud/videoCloud';
 import { isCloudEnabled } from '@/lib/supabase';
@@ -78,7 +80,7 @@ export default function MatchSummary() {
 
   const share = () =>
     run('share', async () => {
-      const url = await createShareLink(match);
+      const url = await createShareLink(match, { backup: !(await needsCoachCopy(match)) });
       await Clipboard.setStringAsync(url);
       await Share.share({ message: `Watch my match vs ${match.opponentName} on Seam and leave notes on any moment: ${url}` }).catch(() => undefined);
       return 'Share link copied. Anyone with it can watch and comment (they cannot edit).';
@@ -116,6 +118,12 @@ export default function MatchSummary() {
         <Text accessibilityLiveRegion="polite" style={[t.type.small, { marginTop: 10, color: t.color.text }]}>
           {message}
         </Text>
+      ) : null}
+
+      {match.shareToken && session && isCloudEnabled ? (
+        <Section title="Shared with your coach">
+          <ShareLinkCard match={match} />
+        </Section>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>

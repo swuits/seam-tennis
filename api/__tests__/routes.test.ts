@@ -9,7 +9,7 @@ jest.mock('../_lib/deps', () => ({
   },
   shareDeps: () => ({
     findShared: async () => ({ segments: [], folder: 'u/m' }),
-    signUrl: async () => null,
+    signUrls: async (paths: string[]) => paths.map(() => null),
   }),
 }));
 

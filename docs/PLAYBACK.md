@@ -31,9 +31,6 @@ TikTok and Reels, or 1920x1080 of up to 10 minutes for YouTube, on the device; n
   a Mac. **The app-facing wrapper has never been compiled and nothing has run on an iPhone.**
 - Android: not written. The card is hidden wherever there is no renderer.
 
-`coachParts` plans a small copy of a match (points only, 720p) for recordings too big to upload.
-Nothing makes or uploads those copies yet.
-
 ## What a coach sees
 
 A share link (`src/app/share/[token].tsx`, `src/features/share/sharedVideo.ts`) uses the same player.
@@ -41,8 +38,15 @@ The ball trail, bounces and court lines come from the analysis file the server s
 video; if it is missing or broken, the video plays without them. `/share/<token>?t=83.5` opens at that
 moment. Notes are labelled with the point and score they belong to (`momentLabel`).
 
-Imported matches are sent to the cloud only for analysis and then deleted there, so a coach sees no
-video for them unless the owner backs it up, which needs parts under 50 MB.
+A recording with a part over the 50 MB upload limit, such as an imported match, can't be backed up as it
+is. For those the match screen offers "Make coach video" (`src/features/share/coachCopy.ts`): the points
+only, at 720p and 2 Mbit/s, about 16 MB per minute of play, made on the device with the export renderer
+and uploaded as `coach-<n>.mp4`. `match.coachCopy` holds each file's place on the match clock and is set
+only once every file is up. The share endpoint plays it when the full video isn't backed up. It counts
+towards the storage budget, and stops if Seam is closed.
+
+"Hold to turn off link" on the match screen calls Data's `revokeShareLink`. Video addresses a viewer has
+already loaded keep working until they expire, at most an hour later.
 
 ## Why two players
 

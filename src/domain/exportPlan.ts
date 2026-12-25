@@ -74,6 +74,7 @@ export interface RenderPlan {
 }
 
 const FPS = 30;
+export const AUDIO_BITRATE = 128_000;
 const round = (n: number): number => Math.round(n * 1000) / 1000;
 
 export interface PartCut {

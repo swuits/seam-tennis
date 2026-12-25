@@ -86,7 +86,7 @@ describe('handleShareVideo', () => {
       tok === 'a'.repeat(32)
         ? { segments: [{ index: 0, offset: 0, remotePath: 'x/y/seg-0.mp4' }, { index: 1, offset: 120 }], folder: 'x/y' }
         : null,
-    signUrl: async (p: string) => `https://signed.example/${p}`,
+    signUrls: async (paths: string[]) => paths.map((p) => `https://signed.example/${p}`),
   };
 
   test('validates the token format', async () => {
@@ -102,20 +102,42 @@ describe('handleShareVideo', () => {
   });
 
   test('a match that was never analysed has no analysis link', async () => {
-    const res = await handleShareVideo('a'.repeat(32), { ...shareDeps, signUrl: async (p) => (p.endsWith('.json') ? null : `https://signed.example/${p}`) });
+    const res = await handleShareVideo('a'.repeat(32), { ...shareDeps, signUrls: async (paths) => paths.map((p) => (p.endsWith('.json') ? null : `https://signed.example/${p}`)) });
     expect(res.body).toMatchObject({ analysis: null, segments: [{ index: 0 }] });
   });
 
   test("never signs a file outside the match's own folder, whatever its record says", async () => {
     const signed: string[] = [];
-    const paths = ['victim/match/seg-0.mp4', 'x/other/seg-0.mp4', 'x/y/../../victim/match/seg-0.mp4', 'x/yy/seg-0.mp4', 'x/y/seg-1.mp4'];
+    const stored = ['victim/match/seg-0.mp4', 'x/other/seg-0.mp4', 'x/y/../../victim/match/seg-0.mp4', 'x/yy/seg-0.mp4', 'x/y/seg-1.mp4'];
     await handleShareVideo('a'.repeat(32), {
-      findShared: async () => ({ folder: 'x/y', segments: paths.map((remotePath, index) => ({ index, offset: index, remotePath })) }),
-      signUrl: async (p) => {
-        signed.push(p);
-        return `https://signed.example/${p}`;
+      findShared: async () => ({ folder: 'x/y', segments: stored.map((remotePath, index) => ({ index, offset: index, remotePath })) }),
+      signUrls: async (paths) => {
+        signed.push(...paths);
+        return paths.map((p) => `https://signed.example/${p}`);
       },
     });
     expect(signed.sort()).toEqual(['x/y/seg-1.mp4', 'x/y/vision.json']);
+  });
+
+  describe('a recording too big to upload whole', () => {
+    const coachCopy = [{ offset: 9, duration: 15.5 }, { offset: 89, duration: 7.5 }];
+    const share = (segments: { index: number; offset: number; remotePath?: string }[], copy: unknown = coachCopy) =>
+      handleShareVideo('a'.repeat(32), { ...shareDeps, findShared: async () => ({ folder: 'x/y', segments, coachCopy: copy }) });
+
+    test('plays the small copy, on the match clock', async () => {
+      expect((await share([{ index: 0, offset: 0 }])).body).toMatchObject({
+        segments: [
+          { index: 0, offset: 9, duration: 15.5, url: 'https://signed.example/x/y/coach-0.mp4' },
+          { index: 1, offset: 89, duration: 7.5, url: 'https://signed.example/x/y/coach-1.mp4' },
+        ],
+      });
+    });
+    test('the full video wins when all of it is there', async () => {
+      expect((await share([{ index: 0, offset: 0, remotePath: 'x/y/seg-0.mp4' }])).body).toMatchObject({ segments: [{ url: 'https://signed.example/x/y/seg-0.mp4' }] });
+    });
+    test('a malformed copy is ignored', async () => {
+      expect((await share([{ index: 0, offset: 0 }], [{ offset: 'x' }, null])).body).toMatchObject({ segments: [] });
+      expect((await share([{ index: 0, offset: 0 }], 'nope')).body).toMatchObject({ segments: [] });
+    });
   });
 });

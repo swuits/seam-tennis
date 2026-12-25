@@ -64,6 +64,7 @@ export function mergeMatch(local: Match, remote: Match): Match {
     shareToken: token,
     revokedTokens: revoked.length ? revoked : undefined,
     cloudCopy: win.cloudCopy ?? lose.cloudCopy,
+    coachCopy: win.coachCopy ?? lose.coachCopy,
     conditions: win.conditions ?? lose.conditions,
     clockStartMs: win.clockStartMs ?? lose.clockStartMs,
   };

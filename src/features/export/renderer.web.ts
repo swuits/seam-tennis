@@ -1,11 +1,10 @@
 /** Makes the video in the browser with its own codecs. Nothing is uploaded. */
 import type { InputAudioTrack } from 'mediabunny';
-import { Cut, focusAt, placeFrame } from '@/domain/exportPlan';
+import { AUDIO_BITRATE, Cut, focusAt, placeFrame } from '@/domain/exportPlan';
 import { drawCaption } from './caption.web';
 import { ExportCancelled, RenderVideo } from './types';
 
 const SAMPLE_RATE = 48_000;
-const AUDIO_BITRATE = 128_000;
 const KEYFRAME_SEC = 2;
 /** Fades each cut's sound in and out, so joins don't click. */
 const FADE_SEC = 0.01;

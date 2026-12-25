@@ -97,7 +97,7 @@ async function allOnDevice(ownerId: string, video: readonly VideoSegment[]): Pro
 }
 
 /** Make sure `needed` bytes fit, first removing old cloud copies nobody asked for. */
-async function ensureRoom(needed: number, exceptId: string): Promise<void> {
+export async function ensureRoom(needed: number, exceptId: string): Promise<void> {
   const summary = await storageSummary();
   if (!summary) return;
   const over = summary.used + needed - summary.limit;
@@ -138,6 +138,8 @@ export async function removeFromCloud(kind: RecordingKind, ownerId: string, choi
     if (error) throw new Error(`Could not remove the backup: ${error.message}`);
   }
   if (recording(kind, ownerId)) setCloud(kind, ownerId, () => undefined, choice);
+  // The files just removed include the small copy made for share links.
+  if (kind === 'match' && useAppStore.getState().matches[ownerId]?.coachCopy?.length) useAppStore.getState().mutateMatch(ownerId, (m) => ({ ...m, coachCopy: [] }));
 }
 
 /** Delete everything the cloud holds for a deleted recording, and stop any analysis of it. */
@@ -368,12 +370,13 @@ export async function findPointsInVideo(match: Match): Promise<{ detected: numbe
   return { detected: detected.length, applied };
 }
 
-export async function createShareLink(match: Match): Promise<string> {
+/** `backup: false` for recordings too big to upload; their link shows a small copy instead. */
+export async function createShareLink(match: Match, { backup = true }: { backup?: boolean } = {}): Promise<string> {
   await userId();
   const token = match.shareToken ?? newShareToken();
   if (!match.shareToken) {
     // Viewers watch the cloud copy, so sharing also asks for a backup (uploaded in the background).
-    useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, shareToken: token, cloudCopy: m.video.length ? 'keep' : m.cloudCopy, updatedAt: new Date().toISOString() }));
+    useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, shareToken: token, cloudCopy: backup && m.video.length ? 'keep' : m.cloudCopy, updatedAt: new Date().toISOString() }));
   }
   await syncNow();
   return `${webBaseUrl()}/share/${token}`;
