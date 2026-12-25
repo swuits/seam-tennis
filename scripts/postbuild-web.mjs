@@ -74,3 +74,9 @@ if (!html.includes('id="boot"')) throw new Error('postbuild: failed to inject th
 if (!html.includes('apple-mobile-web-app-capable')) throw new Error('postbuild: failed to inject iOS meta tags');
 writeFileSync(`${DIST}/index.html`, html);
 console.log('postbuild-web: iOS home-screen app files written');
+
+// `npx serve dist` (e2e tests, local preview) sends the same security headers as production, so a
+// blocked connection or script fails a test instead of surprising users.
+const { headers } = JSON.parse(readFileSync('vercel.json', 'utf8'));
+const siteWide = headers.find((h) => h.source === '/(.*)').headers.filter((h) => h.key !== 'Strict-Transport-Security');
+writeFileSync(`${DIST}/serve.json`, `${JSON.stringify({ headers: [{ source: '**', headers: siteWide }] }, null, 2)}\n`);
