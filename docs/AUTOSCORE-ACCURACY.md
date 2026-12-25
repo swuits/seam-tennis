@@ -163,6 +163,23 @@ First 8 minutes, 46 points:
   SwingVision tracks the ball in 3D and tracks both players. That, plus a fixed record of who is
   at which end, is what this needs next.
 
+### 3D ball flights (in progress)
+
+SwingVision's advantage is tracking the ball in 3D, so Seam now has the pieces for that:
+- **Camera calibration** (`src/domain/camera.ts`) works the full camera out from the court lines
+  alone. It is exact on simulated cameras, and believable on the real ones: the phone above sits
+  about 6.4 m behind the baseline, 4.5 m up, with an 82° field of view; the US Open camera 29 m
+  from the net, 10 m up.
+- **Flight fitting** (`src/domain/flight.ts`) fits each ball flight's start and velocity (gravity
+  plus air drag) to the 2D track and reads hits, bounces and net balls from the chain. On a
+  simulated phone rally it finds the serve, the bounces, and where the last ball landed.
+
+What it doesn't do yet: on the real phone video the track breaks into about 150 "flights" a
+minute, against about 30 real shots. The tracker's detections jump between the ball, balls lying
+on the court and the next court's ball, and near the camera the ball flies almost straight down
+the line of sight. Winners didn't improve (20 of 36), so it isn't used for scoring. Next: clean
+the track first (drop still and off-court detections), then fit.
+
 ## Repeat it
 
 ```bash
