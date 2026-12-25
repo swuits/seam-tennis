@@ -27,6 +27,9 @@ jest.mock('@/lib/video/videoStore', () => ({
   segmentByteSize: async (seg: { uri: string }) => (seg.uri === 'missing' ? null : 100 * 1048576),
   readSegmentRange: async (_seg: unknown, _o: unknown, start: number, end: number) => new Uint8Array(Math.min(8, end - start)).fill(start % 251),
 }));
+// Loading the real module takes seconds on a cold cache, which counted against the first test using it.
+jest.mock('expo-network', () => ({ NetworkStateType: { CELLULAR: 'CELLULAR' }, getNetworkStateAsync: async () => ({ type: 'WIFI', isConnected: true }) }));
+
 const mockUploadTask = jest.fn(async (..._args: unknown[]) => ({ status: 200, body: '', headers: {} }));
 const mockExpoFetch = jest.fn(async (..._args: unknown[]) => ({ ok: true, status: 200 }));
 jest.mock('expo/fetch', () => ({ fetch: (...a: unknown[]) => mockExpoFetch(...a) }));

@@ -29,6 +29,6 @@ export async function readPermissions(): Promise<PermissionInfo[]> {
   return [
     { key: 'camera', label: 'Camera', why: 'To record matches and practice.', state: camera },
     { key: 'microphone', label: 'Microphone', why: 'Sound on recordings, voice commands and hearing when a point ends.', state: microphone },
-    { key: 'location', label: 'Location', why: 'Weather when a match starts, if you turn on court conditions.', state: location },
+    { key: 'location', label: 'Location', why: 'Weather when a match starts. Turn off “Log court conditions” in Settings to stop this.', state: location },
   ];
 }
