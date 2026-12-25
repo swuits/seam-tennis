@@ -2,6 +2,21 @@ import path from 'path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 
+interface SavedMatch {
+  surface?: string;
+  source?: string;
+  status: string;
+  video: { uri: string; duration?: number }[];
+}
+
+/** Matches as saved on the device: one `seam2:matches:<id>` entry each (src/store/recordStorage.ts). */
+const savedMatches = (page: Page): Promise<SavedMatch[]> =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('seam2:matches:'))
+      .map((k) => JSON.parse(localStorage.getItem(k) as string)),
+  );
+
 async function startMatch(page: Page, opponent = 'Alex'): Promise<void> {
   await page.goto('/');
   await page.getByTestId('start-match').click();
@@ -10,9 +25,9 @@ async function startMatch(page: Page, opponent = 'Alex'): Promise<void> {
   await expect(page.getByTestId('point-me')).toBeVisible();
 }
 
-test('home renders the hero and primary actions', async ({ page }) => {
+test('home is a court with the way into a match on it', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Every point, kept.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Center court' })).toBeVisible();
   await expect(page.getByTestId('start-match')).toBeVisible();
 });
 
@@ -75,7 +90,7 @@ for (const path of ['/', '/matches', '/match/new', '/match/new?quick=1', '/match
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     // Let staggered entrance animations finish: axe measures contrast of half-faded text otherwise.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2200);
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
@@ -99,7 +114,7 @@ test('surface choice is saved with the match', async ({ page }) => {
   await page.getByTestId('opponent-input').fill('Rafa');
   await page.getByTestId('begin-match').click();
   await expect(page.getByText('Quiet, please.')).toBeVisible();
-  const surface = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seam-store-v1') ?? '{}').state.matches as Record<string, { surface?: string }>)[0]?.surface);
+  const surface = (await savedMatches(page))[0]?.surface;
   expect(surface).toBe('clay');
 });
 
@@ -120,7 +135,7 @@ test('importing a video creates a match that Seam scores from the footage', asyn
   await page.getByTestId('import-opponent').fill('Rafa');
   await page.getByTestId('import-start').click();
   await expect(page.getByRole('heading', { name: 'vs Rafa' })).toBeVisible();
-  const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('seam-store-v1') ?? '{}').state.matches as Record<string, { source?: string; status: string; video: { uri: string; duration?: number }[] }>)[0]);
+  const saved = (await savedMatches(page))[0];
   expect(saved).toMatchObject({ source: 'imported', status: 'finished' });
   expect(saved.video[0].uri).toMatch(/^idb:\/\//);
   expect(saved.video[0].duration).toBeGreaterThan(1.5);

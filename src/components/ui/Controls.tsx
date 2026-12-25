@@ -85,10 +85,13 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
   useEffect(() => {
     p.value = withSpring(value ? 1 : 0, springs.snappy);
   }, [value, p]);
-  const off = t.color.border;
+  const off = t.isHighContrast ? t.color.border : t.court ? t.color.surfaceAlt : t.color.textMuted;
   const on = t.color.primary;
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [off, on]) }));
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: p.value * 20 }] }));
+  // The knob always contrasts with its track: dark and high-contrast tracks turn light when on.
+  const knobOff = t.isHighContrast ? t.color.bg : '#FFFFFF';
+  const knobOn = t.color.onPrimary;
+  const thumb = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [knobOff, knobOn]), transform: [{ translateX: p.value * 20 }] }));
 
   return (
     <Pressable
@@ -106,7 +109,7 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
       </View>
       {/* Drawn track instead of a nested native Switch: one control, one label, one state. */}
       <Animated.View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.track, track]}>
-        <Animated.View style={[styles.thumb, { backgroundColor: '#FFFFFF' }, thumb]} />
+        <Animated.View style={[styles.thumb, thumb]} />
       </Animated.View>
     </Pressable>
   );
@@ -135,8 +138,8 @@ export function Field({ label, error, ...input }: TextInputProps & { label: stri
           {
             minHeight: t.minTouch + 4,
             color: t.color.text,
-            backgroundColor: focused ? t.color.surface : t.color.surfaceAlt,
-            borderColor: error ? t.color.danger : focused ? t.color.text : 'transparent',
+            backgroundColor: t.color.surface,
+            borderColor: error ? t.color.danger : focused ? t.color.focus : t.color.outline,
             ...t.fonts.body,
           },
         ]}
@@ -162,23 +165,23 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
         styles.chip,
         {
           minHeight: Math.max(40, t.minTouch - 8),
-          backgroundColor: selected ? t.color.selected : t.color.surface,
-          borderColor: selected ? t.color.selected : t.color.border,
+          backgroundColor: selected ? t.color.selected : 'transparent',
+          borderColor: selected ? t.color.selected : t.color.outline,
         },
       ]}
     >
-      <Text style={{ ...t.fonts.bodyMedium, fontSize: 14, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
+      <Text style={{ ...t.fonts.bodyMedium, fontSize: 15, color: selected ? t.color.onSelected : t.color.text }}>{label}</Text>
     </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  segment: { flexDirection: 'row', borderRadius: 999, padding: SEG_PAD },
-  pill: { position: 'absolute', borderRadius: 999 },
-  segItem: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segment: { flexDirection: 'row', borderRadius: 6, padding: SEG_PAD },
+  pill: { position: 'absolute', borderRadius: 4 },
+  segItem: { flex: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   toggle: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
-  input: { borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 14, fontSize: 16 },
-  track: { width: 50, height: 30, borderRadius: 15, padding: 3 },
-  thumb: { width: 24, height: 24, borderRadius: 12, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  chip: { borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 14, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
+  input: { borderWidth: 2, borderRadius: 6, paddingHorizontal: 14, fontSize: 18 },
+  track: { width: 50, height: 30, borderRadius: 6, padding: 3 },
+  thumb: { width: 24, height: 24, borderRadius: 4 },
+  chip: { borderRadius: 6, borderWidth: 2, paddingHorizontal: 14, justifyContent: 'center', marginRight: 8, marginBottom: 8 },
 });

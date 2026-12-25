@@ -185,14 +185,14 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
 }
 
 const styles = StyleSheet.create({
-  stage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, overflow: 'hidden' },
+  stage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 6, overflow: 'hidden' },
   // Explicit size: a web <video> ignores top/left/right/bottom and keeps its intrinsic size.
   video: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   overlay: { position: 'absolute', left: 8, top: 8, width: 190, maxWidth: '52%' },
-  clock: { position: 'absolute', right: 10, bottom: 8, color: '#fff', fontWeight: '700', fontVariant: ['tabular-nums'], backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 6, borderRadius: 6 },
+  clock: { position: 'absolute', right: 10, bottom: 8, color: '#fff', fontVariant: ['tabular-nums'], backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 6, borderRadius: 6 },
   error: { position: 'absolute', left: 12, right: 12, bottom: 36, color: '#fff', textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 12 },
-  ctrl: { borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  play: { flex: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  pointChip: { borderRadius: 12, borderWidth: 2, paddingHorizontal: 12, justifyContent: 'center' },
+  ctrl: { borderRadius: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  play: { flex: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  pointChip: { borderRadius: 5, borderWidth: 2, paddingHorizontal: 12, justifyContent: 'center' },
 });

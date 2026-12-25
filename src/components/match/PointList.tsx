@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { PointContext } from "@/domain/scoring";
 import { Match, Point } from "@/domain/types";
 import { formatClock } from "@/domain/video";
@@ -61,7 +61,9 @@ export function PointList({
         return (
           <Animated.View
             key={p.id}
-            exiting={listItemOut}
+            // In a browser each row would also play this when the whole page goes, one by one: with 200
+            // points that froze the app for over a second.
+            exiting={Platform.OS === "web" ? undefined : listItemOut}
             layout={listLayout}
             style={[styles.row, { borderBottomColor: t.color.border }]}
           >
@@ -167,7 +169,7 @@ const styles = StyleSheet.create({
   },
   action: {
     borderWidth: 1.5,
-    borderRadius: 999,
+    borderRadius: 6,
     paddingHorizontal: 14,
     justifyContent: "center",
   },

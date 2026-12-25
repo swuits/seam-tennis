@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Seam design directions</title>
+<meta name="claude:search" content="Five interactive design directions for a tennis scoring app, shown as working phone screens: home, live scoring and match report. A reader switches between Center court, The seam, The counter, The poster and Good light, taps to score points, and compares them to choose one. UI redesign options, app mockups, prototype gallery.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Sofia+Sans+Extra+Condensed:wght@500..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Anybody:wdth,wght@50..150,400..900&display=swap">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}html{height:100%}
+body{margin:0;min-height:100%;background:var(--st,#1b3a78);color:var(--sx,#fff);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:background .6s,color .4s;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:14px max(3vw,12px) 0}nav button{flex:none;min-height:46px;padding:0 18px;border-radius:23px;font-weight:600;white-space:nowrap}nav [aria-pressed=true]{background:var(--sx);color:var(--st)}
+.about{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px 48px;max-width:1240px;margin:0 auto;padding:20px max(3vw,16px) 6px;align-items:end}h1{margin:0 0 8px;font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em}.about p{margin:0;max-width:62ch}.about dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:16px}.about dt{font-weight:700}.about dd{margin:0}
+.phones{display:flex;gap:32px;justify-content:safe center;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:22px 24px 28px}
+figure{margin:0;flex:none;scroll-snap-align:center}figcaption{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 6px;font-weight:600}figcaption button{min-height:44px;padding:0 6px;text-decoration:underline;text-underline-offset:4px}
+.shell{width:calc(390px*var(--z));height:calc(844px*var(--z));border-radius:calc(52px*var(--z));overflow:hidden;box-shadow:0 0 0 7px #0c0d0f,0 0 0 9px #3a3d42,0 34px 60px -12px #0007}
+.scr{position:relative;width:390px;height:844px;overflow:hidden;transform:scale(var(--z));transform-origin:0 0;-webkit-user-select:none;user-select:none;isolation:isolate}.scr .scroll{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.scr p{max-width:none}.ball{display:block}footer{padding:0 max(3vw,16px) 26px;text-align:center;font-size:15px}
+@media(max-width:760px){body{display:flex;flex-direction:column}.about{display:contents}.ab{padding:16px 18px 0}.ab p{font-size:16px}.about dl{order:2;padding:4px 18px 22px}footer{order:3}.about{grid-template-columns:minmax(0,1fr);padding-top:14px}.phones{justify-content:flex-start;gap:20px;padding:12px 18px 24px}}
+</style></head><body>
+<nav aria-label="Directions"></nav>
+<header class="about"><div class="ab"><h1></h1><p class="idea"></p></div><dl><dt>Best at</dt><dd class="good"></dd><dt>The catch</dt><dd class="cost"></dd><dt>Try it</dt><dd class="tip"></dd></dl></header>
+<main class="phones" tabindex="0" aria-label="Phone screens"></main>
+<footer>Sample players and match. Every design shows the same match, so you can compare them fairly.</footer>
+<script src="core.js"></script><script src="1-court.js"></script><script src="2-seam.js"></script><script src="3-counter.js"></script><script src="4-poster.js"></script><script src="5-light.js"></script>
+<script src="gallery.js"></script></body></html>

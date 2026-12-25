@@ -4,9 +4,11 @@
  */
 import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
+import { Enter } from '@/components/ui/Enter';
 import { useTheme } from '@/theme';
+import { arrivals } from '@/theme/motion';
+import { INK, poster } from '@/theme/tokens';
 
 export interface ScorecardLine {
   label: string;
@@ -24,30 +26,32 @@ export function zigzag(width: number, tooth = 10, depth = 6): string {
 
 export function Scorecard({ title, subtitle, lines, footer, width = 320 }: { title: string; subtitle?: string; lines: ScorecardLine[]; footer?: ReactNode; width?: number }) {
   const t = useTheme();
-  const paper = t.isDark ? '#1C1F23' : '#FFFFFF';
-  const mono = { ...t.fonts.bodyMedium, fontVariant: ['tabular-nums'] as const, color: t.color.text };
+  // Printed on yellow slips in every theme; only high contrast goes back to black and white.
+  const paper = t.isHighContrast ? t.color.bg : poster.sun;
+  const ink = t.isHighContrast ? t.color.text : INK;
+  const mono = { ...t.fonts.bodyMedium, fontVariant: ['tabular-nums'] as const, color: ink };
   return (
     <View
       accessible
       accessibilityLabel={`${title}. ${lines.map((l) => `${l.label}: ${l.value}`).join('. ')}`}
       style={[styles.wrap, { width: '100%', maxWidth: width }]}
     >
-      <View style={[styles.paper, { backgroundColor: paper, borderColor: t.color.border, borderWidth: t.isHighContrast ? 1.5 : StyleSheet.hairlineWidth }]}>
-        <Text style={[t.type.label, { textAlign: 'center', color: t.color.text }]}>{title}</Text>
-        {subtitle ? <Text style={[t.type.small, { textAlign: 'center', fontSize: 12, marginTop: 2 }]}>{subtitle}</Text> : null}
-        <View style={[styles.rule, { borderColor: t.color.hairline }]} />
+      <View style={[styles.paper, { backgroundColor: paper, borderColor: t.color.border, borderWidth: t.isHighContrast ? 1.5 : 0 }]}>
+        <Text style={[t.type.cardTitle, { textAlign: 'center', color: ink }]}>{title}</Text>
+        {subtitle ? <Text style={[t.type.small, { textAlign: 'center', marginTop: 2, color: ink }]}>{subtitle}</Text> : null}
+        <View style={[styles.rule, { borderColor: ink }]} />
         {lines.map((l, i) => (
-          <Animated.View
+          <Enter
             key={l.label}
-            entering={FadeInDown.delay(80 + i * 60).duration(220).withInitialValues({ transform: [{ translateY: -6 }] }).reduceMotion(ReduceMotion.System)}
+            arrival={arrivals.line(i)}
             style={styles.line}
           >
-            <Text style={[mono, { fontSize: 13 }]}>{l.label}</Text>
-            <View style={[styles.leader, { borderColor: t.color.hairline }]} />
-            <Text style={[mono, { fontSize: 13, ...t.fonts.bodyBold }]}>{l.value}</Text>
-          </Animated.View>
+            <Text style={[mono, { fontSize: 15 }]}>{l.label}</Text>
+            <View style={[styles.leader, { borderColor: ink }]} />
+            <Text style={[mono, { fontSize: 15, ...t.fonts.bodyBold }]}>{l.value}</Text>
+          </Enter>
         ))}
-        <View style={[styles.rule, { borderColor: t.color.hairline }]} />
+        <View style={[styles.rule, { borderColor: ink }]} />
         {footer}
       </View>
       <Svg width="100%" height={6} viewBox={`0 0 ${width} 6`} preserveAspectRatio="none" style={{ marginTop: -StyleSheet.hairlineWidth }}>

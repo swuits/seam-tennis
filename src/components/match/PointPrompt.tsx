@@ -33,7 +33,7 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
       onPress={() => onWinner(side)}
       style={[styles.choice, { backgroundColor: side === 'me' ? t.color.me : t.color.opp, minHeight: 72 * t.touchScale }]}
     >
-      <Text style={{ ...t.fonts.display, fontSize: 20, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
+      <Text style={{ ...t.fonts.display, fontSize: 28, color: side === 'me' ? t.color.onMe : t.color.onOpp }}>
         {side === 'me' ? 'Me' : names.opp}
       </Text>
     </PressableScale>
@@ -45,9 +45,9 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
       exiting={sheetOut}
       accessibilityViewIsModal
       accessibilityLiveRegion="assertive"
-      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.ball }]}
+      style={[styles.sheet, { backgroundColor: t.color.surface, borderColor: t.color.outline }]}
     >
-      <Text style={t.type.label}>Point over · {detected.rallyEstimate}-shot rally{detected.hadFault ? ' · 2nd serve' : ''}</Text>
+      <Text style={t.type.label}>Point over after {detected.rallyEstimate} shots{detected.hadFault ? ', on a second serve' : ''}</Text>
       <Text style={[t.type.title, { marginVertical: 8 }]}>Who won it?</Text>
       <View style={styles.row}>
         {choice('me')}
@@ -61,8 +61,8 @@ export function PointPrompt({ detected, names, onWinner, onDismiss }: Props) {
 }
 
 const styles = StyleSheet.create({
-  sheet: { borderRadius: 24, borderWidth: 3, padding: 18 },
+  sheet: { borderRadius: 8, borderWidth: 3, padding: 18 },
   row: { flexDirection: 'row', gap: 12 },
-  choice: { flex: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  choice: { flex: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   dismiss: { alignItems: 'center', justifyContent: 'center', marginTop: 4 },
 });

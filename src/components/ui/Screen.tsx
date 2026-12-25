@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import {
   Platform,
   StyleProp,
@@ -16,22 +16,25 @@ import Animated, {
   withSpring,
   Extrapolation,
 } from "react-native-reanimated";
+import { Enter } from "./Enter";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { arrivesWithPage } from "@/lib/pageMotion";
 import { useTheme } from "@/theme";
-import { screenIn, springs } from "@/theme/motion";
+import { arrivals, springs } from "@/theme/motion";
 import { useScrollChrome } from "./ScrollChrome";
 
 interface Props {
   children: ReactNode;
   scroll?: boolean;
-  /** Large editorial title at the top of the screen. */
+  /** Poster title at the top of the screen. */
   title?: ReactNode;
   /** Plain-text title for the compact header that appears on scroll (defaults to `title` if it is a string). */
   compactTitle?: string;
-  eyebrow?: string;
+  /** One quiet line under the title. */
+  note?: string;
   right?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
   edges?: ("top" | "bottom" | "left" | "right")[];
@@ -40,9 +43,11 @@ interface Props {
 }
 
 const COLLAPSE_AT = 64;
+export const PAGE_GUTTER = 20;
+export const PAGE_WIDTH = 760;
 
 /**
- * Page scaffold with a collapsing title: the big serif title scrolls away with the content and
+ * Page scaffold with a collapsing title: the big title scrolls away with the content and
  * a compact, translucent header fades in with the same words (spatially continuous: the title
  * never teleports). Scroll direction also drives the floating tab bar.
  */
@@ -51,7 +56,7 @@ export function Screen({
   scroll = true,
   title,
   compactTitle,
-  eyebrow,
+  note,
   right,
   contentStyle,
   edges = ["top", "left", "right"],
@@ -113,24 +118,29 @@ export function Screen({
   const header = title ? (
     <Animated.View style={[styles.header, big]}>
       <View style={{ flex: 1 }}>
-        {eyebrow ? (
-          <Text style={[t.type.label, { marginBottom: 6 }]}>{eyebrow}</Text>
-        ) : null}
         <Text accessibilityRole="header" style={t.type.hero}>
           {title}
         </Text>
+        {note ? (
+          <Text style={[t.type.body, { color: t.color.textMuted, marginTop: 8 }]}>
+            {note}
+          </Text>
+        ) : null}
       </View>
       {right}
     </Animated.View>
   ) : null;
+  // A page that is carried in by a transition is already moving; a second entrance would blur it.
+  const [enters] = useState(() => animateIn && !arrivesWithPage());
+  const Content = enters ? Enter : View;
   const inner = (
-    <Animated.View
-      entering={animateIn ? screenIn : undefined}
+    <Content
+      {...(enters ? { arrival: arrivals.screen } : null)}
       style={[styles.content, contentStyle]}
     >
       {header}
       {children}
-    </Animated.View>
+    </Content>
   );
   const glass = !t.isHighContrast && Platform.OS !== "android";
   return (
@@ -193,32 +203,26 @@ export function Screen({
   );
 }
 
+/** A part of a page, opened by a thick rule like the bars on a tournament poster. */
 export function Section({
   title,
   children,
   action,
-  eyebrow,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
-  eyebrow?: string;
 }) {
   const t = useTheme();
   return (
-    <View style={{ marginTop: t.space.xl }}>
-      <View style={styles.sectionHead}>
-        <View style={{ flex: 1 }}>
-          {eyebrow ? (
-            <Text style={[t.type.label, { marginBottom: 2 }]}>{eyebrow}</Text>
-          ) : null}
-          <Text
-            accessibilityRole="header"
-            style={eyebrow ? t.type.cardTitle : t.type.label}
-          >
-            {title}
-          </Text>
-        </View>
+    <View style={{ marginTop: 40 }}>
+      <View style={[styles.sectionHead, { borderTopColor: t.color.text }]}>
+        <Text
+          accessibilityRole="header"
+          style={[t.type.cardTitle, { flex: 1 }]}
+        >
+          {title}
+        </Text>
         {action}
       </View>
       {children}
@@ -226,29 +230,9 @@ export function Section({
   );
 }
 
-type Tone = "surface" | "alt" | "ink" | "ball";
+type Tone = "surface" | "alt" | "ink";
 
-/** Soft, low shadow that separates white surfaces from a white page. */
-export function useElevation(level: 1 | 2 = 1): ViewStyle {
-  const t = useTheme();
-  if (t.isHighContrast || t.isDark) return {};
-  return level === 1
-    ? {
-        shadowColor: "#0E0F12",
-        shadowOpacity: 0.045,
-        shadowRadius: 14,
-        shadowOffset: { width: 0, height: 6 },
-        elevation: 2,
-      }
-    : {
-        shadowColor: "#0E0F12",
-        shadowOpacity: 0.1,
-        shadowRadius: 28,
-        shadowOffset: { width: 0, height: 14 },
-        elevation: 8,
-      };
-}
-
+/** A flat block of colour, no shadow, no outline. Inside an <InkTheme> it is printed in that ink. */
 export function Card({
   children,
   style,
@@ -259,29 +243,16 @@ export function Card({
   tone?: Tone;
 }) {
   const t = useTheme();
-  const elevation = useElevation(1);
-  const bg = {
-    ink: t.color.ink,
-    alt: t.color.surfaceAlt,
-    ball: t.color.ball,
-    surface: t.color.surface,
-  }[tone];
-  const outlined = tone === "surface" && !t.isHighContrast;
   return (
     <View
       style={[
         {
-          backgroundColor: bg,
-          borderRadius: t.radius.lg,
+          backgroundColor: tone === "ink" ? t.color.ink : t.color.surfaceAlt,
+          borderRadius: t.radius.md,
           padding: t.space.md + 2,
-          borderWidth: t.isHighContrast
-            ? 1.5
-            : outlined
-              ? StyleSheet.hairlineWidth
-              : 0,
+          borderWidth: t.isHighContrast ? 1.5 : 0,
           borderColor: t.color.border,
         },
-        tone === "surface" ? elevation : null,
         style,
       ]}
     >
@@ -290,7 +261,7 @@ export function Card({
   );
 }
 
-/** Hairline-divided rows inside a card (settings, stats): the "unslop" list. */
+/** Rows divided by a thin rule (settings, stats). */
 export function Rows({ children }: { children: ReactNode }) {
   const t = useTheme();
   const items = (Array.isArray(children) ? children : [children])
@@ -322,15 +293,15 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   content: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: PAGE_GUTTER,
     paddingBottom: 140,
     width: "100%",
-    maxWidth: 760,
+    maxWidth: PAGE_WIDTH,
     alignSelf: "center",
   },
   header: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "flex-start",
     paddingTop: 20,
     paddingBottom: 8,
     gap: 12,
@@ -338,8 +309,10 @@ const styles = StyleSheet.create({
   sectionHead: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginBottom: 12,
+    alignItems: "center",
+    borderTopWidth: 4,
+    paddingTop: 10,
+    marginBottom: 14,
     gap: 12,
   },
   compact: {

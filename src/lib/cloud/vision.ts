@@ -12,6 +12,7 @@ import { chunkPath } from '@/domain/video';
 import { backupVideo, chunkCount, localSize, MAX_UPLOAD_BYTES, remoteBase, streamSegment, userId } from './videoCloud';
 import { VisionResult, WorkerHeartbeat } from '@/domain/vision';
 import { StreamProgress, useAppStore, VisionEntry } from '@/store/useAppStore';
+import { uploadGate } from '@/lib/network';
 import { requireSupabase } from '../supabase';
 
 const jobShape = z.object({
@@ -162,6 +163,12 @@ const uploadMessage = (stream: Record<string, StreamProgress>): { message: strin
   return { message: `Uploading video (${Math.round((done / Math.max(1, total)) * 100)}%) · keep Seam open`, progress: total ? done / total : 0 };
 };
 
+const WAITING = {
+  worker: 'Uploading · waiting for your Mac to catch up',
+  offline: 'Upload paused · no connection',
+  wifi: 'Upload paused · waiting for Wi-Fi',
+} as const;
+
 async function jobEnded(jobId: string): Promise<boolean> {
   const { data } = await requireSupabase().from('vision_jobs').select('id,status,progress,message,result_path').eq('id', jobId).maybeSingle();
   const job = jobShape.safeParse(data);
@@ -186,7 +193,7 @@ async function runStreams(matchId: string): Promise<void> {
         const next = { ...(useAppStore.getState().vision[matchId]?.stream ?? {}), [index]: { ...s, done, total } };
         setEntry(matchId, { stream: next, ...uploadMessage(next) });
       },
-      onWaiting: () => setEntry(matchId, { message: 'Uploading · waiting for your Mac to catch up' }),
+      onWaiting: (_done, _total, reason) => setEntry(matchId, { message: WAITING[reason] }),
       isCancelled: () => jobEnded(jobId),
     });
   }
@@ -208,7 +215,10 @@ export async function analyseMatch(matchId: string): Promise<void> {
     // Videos over the 50 MB file limit (imports, old long recordings) are streamed in chunks
     // after the job is queued; the rest are backed up as normal first.
     const sizes = await Promise.all(pending.map((v) => localSize(v, matchId)));
-    const big = pending.filter((_, i) => (sizes[i] ?? 0) > MAX_UPLOAD_BYTES);
+    // Unless you asked for a backup, *every* part is streamed: the pieces are deleted as the worker
+    // reads them. A normal upload would leave the whole match in the cloud (1 GB is ~50 minutes).
+    const keep = m.cloudCopy === 'keep';
+    const big = pending.filter((_, i) => sizes[i] !== null && (!keep || (sizes[i] as number) > MAX_UPLOAD_BYTES));
     const small = pending.filter((v) => !big.includes(v));
     if (small.length) {
       await backupVideo('match', matchId, small, (done, total) =>
@@ -279,6 +289,8 @@ export async function visionBackgroundPass(): Promise<void> {
       if (entry.status === 'uploading' && !inFlight.has(id)) void resumeUpload(id);
     }
     const fresh = useAppStore.getState();
+    // Starting by itself on mobile data could cost gigabytes.
+    if ((await uploadGate()) !== 'ok') return;
     const next = Object.values(fresh.matches).find((m) => shouldAutoAnalyse(m, fresh.vision[m.id], fresh.settings.autoAnalyse));
     if (next && !inFlight.has(next.id)) void analyseMatch(next.id).catch(() => undefined); // errors are shown on the match
   } finally {

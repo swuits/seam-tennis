@@ -24,7 +24,7 @@ export function tiltFor(id: string): number {
 export function Stamp({ id, count, earned = true }: { id: StampId; count?: number; earned?: boolean }) {
   const t = useTheme();
   const info = STAMPS[id];
-  const toneColor = { ball: t.color.ball, clay: courts.clay, grass: courts.grass, hard: courts.hard, ink: t.isDark ? '#2A2E35' : '#0E0F12' }[info.tone];
+  const toneColor = { ball: t.color.ball, clay: courts.clay, grass: courts.grass, hard: courts.hard, ink: t.isDark ? '#2A2E35' : '#141414' }[info.tone];
   const onTone = info.tone === 'ball' ? t.color.onBall : '#FFFFFF';
   const bg = earned && !t.isHighContrast ? toneColor : t.color.bg;
   const fg = earned && !t.isHighContrast ? onTone : t.color.textMuted;
@@ -59,6 +59,7 @@ const styles = StyleSheet.create({
   wrap: { width: W, height: H },
   inner: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 14, gap: 4 },
   mark: { fontSize: 20, letterSpacing: -0.4 },
-  name: { fontSize: 15, lineHeight: 18, textAlign: 'center' },
+  // 13 pt is the largest size at which "Breadstick" fits on one line.
+  name: { fontSize: 13, lineHeight: 16, textAlign: 'center' },
   count: { position: 'absolute', bottom: 12, right: 14, fontSize: 10, letterSpacing: 0.4 },
 });

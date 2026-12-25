@@ -177,11 +177,11 @@ export function careerStamps(matches: readonly Match[]): StampCount[] {
 export type Surface = NonNullable<Match['surface']>;
 
 export const SURFACES: Record<Surface, { label: string; color: string; note: string }> = {
-  clay: { label: 'Clay', color: '#C4622D', note: 'Slow, high bounce. Points are earned, not given.' },
-  grass: { label: 'Grass', color: '#3E7B3A', note: 'Fast, low skid. Serve and volley lives here.' },
-  hard: { label: 'Hard', color: '#2E5EAA', note: 'True bounce. The great equaliser.' },
-  indoor: { label: 'Indoor', color: '#5A5F69', note: 'No wind, no sun, no excuses.' },
-  carpet: { label: 'Carpet', color: '#7A4E8C', note: 'Rare now, lightning quick.' },
+  clay: { label: 'Clay', color: '#C2552A', note: 'Slow, high bounce. Points are earned, not given.' },
+  grass: { label: 'Grass', color: '#468339', note: 'Fast, low skid. Serve and volley lives here.' },
+  hard: { label: 'Hard', color: '#2F66C4', note: 'True bounce. The great equaliser.' },
+  indoor: { label: 'Indoor', color: '#6A4FB3', note: 'No wind, no sun, no excuses.' },
+  carpet: { label: 'Carpet', color: '#1D7F86', note: 'Rare now, lightning quick.' },
 };
 
 /* ------------------------------------------------------------------ Umpire voice */

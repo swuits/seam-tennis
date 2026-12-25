@@ -95,6 +95,6 @@ export function VisionOverlay({ matchId, time, width, height, showCourt }: Props
 }
 
 const styles = StyleSheet.create({
-  chip: { position: 'absolute', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  chip: { position: 'absolute', borderRadius: 4, paddingHorizontal: 9, paddingVertical: 4 },
   chipText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

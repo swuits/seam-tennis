@@ -15,16 +15,22 @@ const mockAuth = {
 
 jest.mock('@/lib/supabase', () => ({
   isCloudEnabled: true,
-  requireSupabase: () => ({ auth: mockAuth, storage: { from: () => mockStorage } }),
+  requireSupabase: () => ({ rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'not found' } }), auth: mockAuth, storage: { from: () => mockStorage } }),
   webBaseUrl: () => 'https://seam.test',
 }));
 jest.mock('@/lib/sync', () => ({ syncNow: jest.fn(async () => ({ pushed: 1, pulled: 0, at: '' })) }));
 jest.mock('@/lib/video/videoStore', () => ({
-  localFileFor: (seg: { uri: string }) => (seg.uri === 'missing' ? null : { uri: seg.uri, size: seg.uri.includes('huge') ? 63 * 1048576 : 5 * 1048576 }),
+  localFileFor: (seg: { uri: string }) =>
+    seg.uri === 'missing' ? null : { uri: seg.uri, size: seg.uri.includes('huge') ? 63 * 1048576 : 5 * 1048576, createUploadTask: (...a: unknown[]) => ({ uploadAsync: () => mockUploadTask(...a) }) },
+  deleteOwner: async () => undefined,
   readSegmentBlob: async () => null,
   segmentByteSize: async (seg: { uri: string }) => (seg.uri === 'missing' ? null : 100 * 1048576),
   readSegmentRange: async (_seg: unknown, _o: unknown, start: number, end: number) => new Uint8Array(Math.min(8, end - start)).fill(start % 251),
 }));
+// Loading the real module takes seconds on a cold cache, which counted against the first test using it.
+jest.mock('expo-network', () => ({ NetworkStateType: { CELLULAR: 'CELLULAR' }, getNetworkStateAsync: async () => ({ type: 'WIFI', isConnected: true }) }));
+
+const mockUploadTask = jest.fn(async (..._args: unknown[]) => ({ status: 200, body: '', headers: {} }));
 const mockExpoFetch = jest.fn(async (..._args: unknown[]) => ({ ok: true, status: 200 }));
 jest.mock('expo/fetch', () => ({ fetch: (...a: unknown[]) => mockExpoFetch(...a) }));
 
@@ -44,11 +50,15 @@ beforeEach(() => {
 
 describe('backupVideo', () => {
   test('uploads only segments not yet backed up, and records the remote path', async () => {
-    const m = seedMatch({ video: [{ index: 0, uri: 'file:///a.mp4', offset: 0 }, { index: 1, uri: 'file:///b.mp4', offset: 120, remotePath: 'done' }] });
+    const m = seedMatch({ video: [{ index: 0, uri: 'file:///a.mp4', offset: 0 }, { index: 1, uri: 'file:///b.mp4', offset: 120 }] });
+    useAppStore.getState().mutateMatch(m.id, (x) => ({ ...x, video: x.video.map((v) => (v.index === 1 ? { ...v, remotePath: `user-1/${m.id}/seg-1.mp4` } : v)) }));
+    m.video = useAppStore.getState().matches[m.id].video;
+    mockStorage.list.mockResolvedValueOnce({ data: [{ name: 'seg-1.mp4', metadata: { size: 100 * 1048576 } }], error: null });
     const progress = jest.fn();
     const n = await backupVideo('match', m.id, m.video, progress);
     expect(n).toBe(1);
-    expect(mockExpoFetch).toHaveBeenCalledWith('https://up/seg', expect.objectContaining({ method: 'PUT' }));
+    expect(mockUploadTask).toHaveBeenCalledTimes(1);
+    expect(mockUploadTask).toHaveBeenCalledWith('https://up/seg', expect.objectContaining({ httpMethod: 'PUT', sessionType: 'background' }));
     expect(progress).toHaveBeenCalledWith(1, 1);
     expect(useAppStore.getState().matches[m.id].video[0].remotePath).toBe(`user-1/${m.id}/seg-0.mp4`);
   });
@@ -56,7 +66,7 @@ describe('backupVideo', () => {
   test('fails clearly when the file is gone or the upload is rejected', async () => {
     const m = seedMatch();
     await expect(backupVideo('match', m.id, [{ index: 0, uri: 'missing', offset: 0 }])).rejects.toThrow("isn't on this device any more");
-    mockExpoFetch.mockResolvedValueOnce({ ok: false, status: 413 });
+    mockUploadTask.mockResolvedValueOnce({ status: 413, body: '', headers: {} });
     await expect(backupVideo('match', m.id, [{ index: 0, uri: 'file:///x.mov', offset: 0 }])).rejects.toThrow('over the 50 MB upload limit');
   });
 
@@ -119,12 +129,12 @@ describe('upload size limit', () => {
   test('a part over 50 MB is refused before uploading, with a clear message', async () => {
     const m = seedMatch();
     await expect(backupVideo('match', m.id, [{ index: 0, uri: 'file:///huge.mov', offset: 0 }])).rejects.toThrow('Video part 1 is 63 MB, over the 50 MB upload limit');
-    expect(mockExpoFetch).not.toHaveBeenCalled();
+    expect(mockUploadTask).not.toHaveBeenCalled();
   });
 
   test('a server-side "too large" reply gets the same clear message', async () => {
     const m = seedMatch();
-    mockExpoFetch.mockResolvedValueOnce({ ok: false, status: 400, text: async () => '{"statusCode":"413","error":"Payload too large"}' } as never);
+    mockUploadTask.mockResolvedValueOnce({ status: 400, body: '{"statusCode":"413","error":"Payload too large"}', headers: {} });
     await expect(backupVideo('match', m.id, [{ index: 2, uri: 'file:///a.mov', offset: 0 }])).rejects.toThrow('Video part 3');
     expect(tooLargeMessage(0, 52 * 1048576)).toContain('52 MB');
   });
@@ -154,7 +164,7 @@ describe('streamSegment (videos over 50 MB)', () => {
 
   test('pauses while the worker is behind, and stops if the job has ended', async () => {
     jest.useFakeTimers();
-    mockStorage.list.mockResolvedValue({ data: new Array(6).fill({}), error: null });
+    mockStorage.list.mockResolvedValue({ data: Array.from({ length: 6 }, (_, k) => ({ name: `seg-${k}.mp4.part-000` })), error: null });
     const waiting = jest.fn();
     let cancelled = false;
     const run = streamSegment({ ownerId: 'm1', seg, base: 'b/m/seg-0.mp4', from: 0, onChunk: jest.fn(), onWaiting: waiting, isCancelled: async () => cancelled });
@@ -167,6 +177,27 @@ describe('streamSegment (videos over 50 MB)', () => {
     expect(await settled).toEqual(expect.objectContaining({ message: expect.stringContaining('stopped') }));
     jest.useRealTimers();
     mockStorage.list.mockResolvedValue({ data: [], error: null });
+  });
+
+  test('a dropped connection is retried without losing its place', async () => {
+    jest.useFakeTimers();
+    mockExpoFetch.mockRejectedValueOnce(new Error('The network connection was lost.')).mockResolvedValueOnce({ ok: false, status: 503 });
+    const progress = jest.fn();
+    const run = streamSegment({ ownerId: 'm1', seg, base: 'b/m/seg-0.mp4', from: 0, onChunk: progress });
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(await run).toBe(3);
+    expect(progress.mock.calls.map((c) => c[0])).toEqual([1, 2, 3]);
+    jest.useRealTimers();
+  });
+
+  test('gives up after about five minutes of failures', async () => {
+    jest.useFakeTimers();
+    mockExpoFetch.mockRejectedValue(new Error('lost'));
+    const settled = streamSegment({ ownerId: 'm1', seg, base: 'b/m/seg-0.mp4', from: 0, onChunk: jest.fn() }).catch((e: Error) => e);
+    await jest.advanceTimersByTimeAsync(400_000);
+    expect(await settled).toEqual(expect.objectContaining({ message: 'lost' }));
+    mockExpoFetch.mockResolvedValue({ ok: true, status: 200 });
+    jest.useRealTimers();
   });
 
   test('a missing video is a clear error', async () => {

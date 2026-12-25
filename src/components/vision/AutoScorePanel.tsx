@@ -144,7 +144,7 @@ export function AutoScorePanel({ match, result }: { match: Match; result: Vision
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, padding: 12, alignItems: 'center' },
-  preview: { borderRadius: 16, padding: 14, gap: 4 },
+  row: { flexDirection: 'row', gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, padding: 12, alignItems: 'center' },
+  preview: { borderRadius: 6, padding: 14, gap: 4 },
   check: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
 });

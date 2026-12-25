@@ -5,14 +5,22 @@
  * Output: docs/screens/<label>/<screen>.png (390×844 @2x, iPhone-sized).
  */
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import ffmpeg from 'ffmpeg-static';
+import sharp from 'sharp';
+import { checkoutPort } from './checkout-port.mjs';
 
 const label = process.argv[2] ?? 'current';
 const dark = process.argv.includes('--dark');
-const PORT = 4175;
-const out = `docs/screens/${label}${dark ? '-dark' : ''}`;
+// Light and dark can run side by side, next to this checkout's e2e server.
+const PORT = checkoutPort(process.cwd()) + (dark ? 2000 : 1000);
+/** A folder name under docs/screens, or a full path. */
+const out = path.resolve('docs/screens', `${label}${dark ? '-dark' : ''}`);
 mkdirSync(out, { recursive: true });
 
 // Deterministic PRNG so every run produces the same demo match.
@@ -47,23 +55,28 @@ function points(games, myBias) {
 const day = (d) => new Date(Date.now() - d * 86400000).toISOString();
 const FORMAT = { bestOf: 3, gamesPerSet: 6, noAd: false, tiebreakPoints: 7, finalSet: 'tiebreak', matchTiebreakPoints: 10 };
 const match = (id, opp, oppId, d, bias, n, status, extra = {}) => ({
-  id, kind: 'singles', myName: 'Austin', opponentId: oppId, opponentName: opp, format: FORMAT, firstServer: 'me',
+  id, kind: 'singles', myName: 'Sam', opponentId: oppId, opponentName: opp, format: FORMAT, firstServer: 'me',
   points: points(n, bias), status, createdAt: day(d), updatedAt: day(d), location: 'Court 3', surface: 'hard', conditions: { tempC: 18, windKmh: 14, windDeg: 225, code: 2, at: day(d) },
   video: [], comments: [], ...extra,
 });
 
 const state = {
-  settings: { myName: 'Austin', theme: dark ? 'dark' : 'light', onboarded: true },
+  settings: { myName: 'Sam', theme: dark ? 'dark' : 'light', onboarded: true },
   opponents: {
     o1: { id: 'o1', name: 'Carlos', createdAt: day(30) },
     o2: { id: 'o2', name: 'Jannik', createdAt: day(20) },
     o3: { id: 'o3', name: 'Dad', createdAt: day(10) },
+    o4: { id: 'o4', name: 'Venus', createdAt: day(12) },
+    o5: { id: 'o5', name: 'Alexander', createdAt: day(16) },
   },
   matches: {
     m1: match('m1', 'Carlos', 'o1', 1, 0.62, 40, 'finished', { surface: 'clay', location: 'Club courts' }),
     m2: match('m2', 'Jannik', 'o2', 4, 0.4, 40, 'finished', { surface: 'hard' }),
     m3: match('m3', 'Dad', 'o3', 9, 0.75, 40, 'finished', { surface: 'grass' }),
-    m4: match('m4', 'Carlos', 'o1', 0, 0.55, 7, 'live'),
+    m4: match('m4', 'Carlos', 'o1', 0, 0.55, 7, 'live', { surface: 'clay' }),
+    m5: match('m5', 'Venus', 'o4', 12, 0.55, 40, 'finished', { surface: 'indoor', location: 'Riverside dome' }),
+    m6: match('m6', 'Alexander', 'o5', 16, 0.5, 40, 'finished', { surface: 'clay', location: undefined }),
+    m7: match('m7', 'Jannik', 'o2', 24, 0.65, 40, 'finished', { surface: 'grass', location: 'Queens Road' }),
   },
   sessions: {
     s1: {
@@ -76,11 +89,52 @@ const state = {
   },
 };
 
-const server = spawn('npx', ['serve', 'dist', '-l', String(PORT), '-s'], { stdio: 'ignore' });
-await sleep(2500);
-const browser = await chromium.launch({ channel: 'chromium' });
+/** A drawn court, seen from behind the baseline, as the fake camera's picture (Chromium reads Y4M). */
+async function courtCamera(dir) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720">
+    <rect width="1280" height="720" fill="#2F6B57"/><rect width="1280" height="150" fill="#1C3A30"/>
+    <path d="M410 190H870L1190 680H90Z" fill="#2E5EAA"/>
+    <g stroke="#fff" stroke-width="6" fill="none"><path d="M410 190H870L1190 680H90Z"/>
+    <path d="M467 190L227 680M813 190L1053 680M426 275H854M331 468H949M640 275V468" stroke-width="5"/></g>
+    <rect x="330" y="300" width="620" height="44" fill="#0E0F12" opacity=".55"/>
+    <rect x="330" y="296" width="620" height="7" fill="#fff"/></svg>`;
+  const png = path.join(dir, 'court.png');
+  const y4m = path.join(dir, 'court.y4m');
+  await sharp(Buffer.from(svg)).png().toFile(png);
+  execFileSync(ffmpeg, ['-loglevel', 'error', '-loop', '1', '-i', png, '-t', '1', '-r', '10', '-pix_fmt', 'yuv420p', y4m]);
+  return y4m;
+}
+
+/** The fake camera sometimes takes a few seconds to deliver a picture that isn't black. */
+const cameraPicture = (page) =>
+  page.waitForFunction(() => {
+    const video = document.querySelector('video');
+    if (!video?.videoWidth) return false;
+    const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d');
+    c.drawImage(video, 0, 0, 8, 8);
+    return c.getImageData(4, 6, 1, 1).data[2] > 60;
+  }, null, { timeout: 15_000, polling: 200 });
+
+async function waitForServer() {
+  for (let i = 0; i < 100; i++) {
+    if (server.exitCode !== null) throw new Error(`serve exited; is port ${PORT} already in use?`);
+    if (await fetch(`http://localhost:${PORT}/`).then((r) => r.ok, () => false)) return;
+    await sleep(100);
+  }
+  throw new Error('the web build did not start serving within 10 s');
+}
+
+const tmp = mkdtempSync(path.join(tmpdir(), 'seam-screens-'));
+const server = spawn(process.execPath, ['node_modules/serve/build/main.js', 'dist', '-l', String(PORT), '-s', '--no-port-switching'], { stdio: 'ignore' });
+let browser;
 try {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' });
+  const camera = await courtCamera(tmp);
+  await waitForServer();
+  browser = await chromium.launch({
+    channel: 'chromium',
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`],
+  });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light', permissions: ['camera', 'microphone'] });
   const page = await ctx.newPage();
   await page.goto(`http://localhost:${PORT}/`);
   await page.evaluate((s) => {
@@ -101,9 +155,10 @@ try {
     ['10-settings', '/settings'],
     ['11-sign-in', '/auth'],
   ];
-  for (const [name, path] of shots) {
+  const shoot = async (page, name, path) => {
     await page.goto(`http://localhost:${PORT}${path}`);
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(3600); // Entrances and rolling numbers have settled.
+    if (name === '06-live') await cameraPicture(page);
     await page.screenshot({ path: `${out}/${name}.png` });
     // React Native Web scrolls inside a container, not the page: scroll it and keep shooting.
     for (let k = 2; k <= 4; k++) {
@@ -117,9 +172,27 @@ try {
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${out}/${name}-${k}.png` });
     }
-  }
-  console.log(`saved ${shots.length} screens to ${out}`);
+  };
+  const welcome = async (page) => {
+    await page.goto(`http://localhost:${PORT}/welcome`);
+    const steps = [['12-welcome'], ['13-welcome-name', 'welcome-start'], ['14-welcome-placement', 'welcome-named'], ['15-welcome-point', 'welcome-placed']];
+    for (const [name, button] of steps) {
+      if (button) await page.getByTestId(button).click();
+      await page.waitForTimeout(2300);
+      await page.screenshot({ path: `${out}/${name}.png` });
+    }
+  };
+  // A few pages at a time: quick, without starving the machine that draws them.
+  const jobs = [...shots.map(([name, path]) => (p) => shoot(p, name, path)), welcome];
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      const own = await ctx.newPage();
+      for (let job = jobs.shift(); job; job = jobs.shift()) await job(own);
+    }),
+  );
+  console.log(`saved ${shots.length + 4} screens to ${out}`);
 } finally {
-  await browser.close();
+  await browser?.close();
   server.kill();
+  rmSync(tmp, { recursive: true, force: true });
 }
