@@ -8,7 +8,8 @@ import { Card, Screen, Section } from '@/components/ui/Screen';
 import { DRILL_TEMPLATES, sessionMinutes, summariseDrill } from '@/domain/practice';
 import { VideoSegment } from '@/domain/types';
 import { parsePracticeCommand } from '@/domain/voice';
-import { buzz, speak } from '@/lib/feedback';
+import { buzz } from '@/lib/feedback';
+import { playSound } from '@/lib/sounds';
 import { useVoiceCommands } from '@/lib/useVoiceCommands';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
@@ -31,11 +32,12 @@ export default function PracticeSessionScreen() {
       if (!session || !active) return;
       const tSec = record ? (Date.now() - clockStartMs) / 1000 : undefined;
       useAppStore.getState().recordAttempt(session.id, active.id, ok, tSec);
-      buzz(ok ? 'point' : 'warning');
       const d = useAppStore.getState().sessions[session.id]?.drills.find((x) => x.id === active.id);
       if (d) {
         const s = summariseDrill(d);
-        if (s.total % 10 === 0 && s.rate !== null) speak(`${s.made} of ${s.total}. ${Math.round(s.rate * 100)} percent.`);
+        const milestone = s.total % 10 === 0;
+        playSound(milestone ? 'set' : ok ? 'pointMe' : 'pointOpp');
+        buzz(milestone ? 'game' : ok ? 'point' : 'warning');
       }
     },
     [session, active, record, clockStartMs],
@@ -48,10 +50,6 @@ export default function PracticeSessionScreen() {
       if (cmd.type === 'make') attempt(true);
       else if (cmd.type === 'miss') attempt(false);
       else if (cmd.type === 'undo') useAppStore.getState().undoAttempt(session.id, active.id);
-      else if (cmd.type === 'score') {
-        const s = summariseDrill(active);
-        speak(`${s.made} of ${s.total}`, { force: true });
-      }
     },
     [attempt, session, active],
   );

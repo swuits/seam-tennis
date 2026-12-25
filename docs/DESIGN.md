@@ -81,6 +81,14 @@ The placement step is a true perspective view (`domain/courtView.ts`), not a dra
 phone shows what a 70° camera 9 m behind the baseline would see. "Good" starts where the far
 baseline clears the top of the net, at about 2.5 m.
 
+## Sound (`lib/sounds.ts`, `domain/sounds.ts`)
+
+Seam doesn't talk. It plays short, warm tones from Google's Material set ([credits](../assets/sounds/CREDITS.md)).
+Up means you, down means them: a short note for a point, a longer one for a game. Your sets and
+matches get a small flourish. A prompt asks "who won?", and faults, lets, undo and new balls have
+their own. Navigation stays silent. Sounds mix with your music and follow the silent switch, except
+while the camera records (iOS ignores the switch then). They are ignored by the strike detector while they ring. Screen readers still get the score in words.
+
 ## Tokens (`src/theme/tokens.ts`)
 
 | Token | Light | Use |

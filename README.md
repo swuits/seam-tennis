@@ -15,8 +15,8 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 |---|---|---|
 | 🎥 | **Recording in segments** | Video is saved as you play, in 1-minute segments, and the web app also writes every second to disk. The score is saved after every point. If the app closes mid-match, the finished segments and the score are still there. Recovering the unfinished last segment is in progress. |
 | 🔊 | **Automatic point detection** | Listens for ball strikes. When the court goes quiet after a rally, Seam asks **"Who won?"**. First-serve faults are folded into the next point. Live in the browser; on phones it runs on the recorded video. |
-| 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo", "what's the score". Works on iOS, Android and Chrome/Edge/Safari. |
-| 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
+| 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo". Works on iOS, Android and Chrome/Edge/Safari. |
+| 🔔 | **Sounds you can read** | A soft rising note when you win a point, a falling one when you don't, and longer ones for games, sets and the match, so you know the score moved without looking. |
 | 🎾 | **Complete tennis scoring** | Deuce/advantage or no-ad, tiebreaks, 10-point match tiebreak, short sets, best of 1/3/5, advantage final set, correct serve rotation and change of ends. |
 | 🤖 | **Auto-scoring** | After a match, Seam Vision decides who won each point (ace, double fault, out, net, winner) with a confidence per point. Use its score, or get a second opinion on yours. |
 | 📼 | **Import a recording** | Pick a match you filmed (Photos or Files), say who served first, and Seam scores every point from the footage. Long videos go to your Mac in 45 MB pieces that are deleted from the cloud as they arrive, so even a 2-hour match fits the free storage tier. |
@@ -46,7 +46,7 @@ Accessibility was part of the design from the start:
 - **Large-button mode** gives 64pt targets and 1.5× scoring buttons. Normal targets are at least 48pt.
 - **High-contrast theme** (AAA, black/yellow/cyan) is readable in direct sun. Light and dark themes meet AA.
 - You and your opponent are distinguished by **label and position**, never by colour alone.
-- **Hands-free play**: voice commands, spoken score and haptic feedback for points, games and sets.
+- **Hands-free play**: voice commands, distinct sounds and haptic feedback for points, games and sets. VoiceOver and TalkBack still hear the full score.
 - Respects the system text size, with an option to reduce motion.
 - Automated axe (WCAG 2 A/AA) checks run in the E2E suite.
 

@@ -29,12 +29,12 @@ for (const theme of ['light', 'dark', 'high contrast'] as const) {
     await page.waitForLoadState('networkidle');
     // Colours spring to their new values: measure once settled.
     await page.waitForTimeout(1500);
-    const on = page.getByRole('switch', { name: 'Speak the score' });
+    const on = page.getByRole('switch', { name: 'Sound effects' });
     const off = page.getByRole('switch', { name: 'Large buttons' });
     await expect(on).toHaveAttribute('aria-checked', 'true');
     await expect(off).toHaveAttribute('aria-checked', 'false');
     // WCAG 1.4.11: 3:1 for the parts of a control that show its state.
-    expect(await toggleContrast(page, 'Speak the score')).toBeGreaterThanOrEqual(3);
+    expect(await toggleContrast(page, 'Sound effects')).toBeGreaterThanOrEqual(3);
     // Light "off" is deliberately quiet (white on pale grey, like iOS); position shows the state.
     if (theme !== 'light') expect(await toggleContrast(page, 'Large buttons')).toBeGreaterThanOrEqual(3);
   });

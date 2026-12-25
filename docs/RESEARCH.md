@@ -32,7 +32,7 @@ Other apps (Tennie, Tennis Swing Analyzer, Tennis Coach Plus, Full Court Tennis,
 | Price | The core (record, score, stats, replay, practice) is free and works offline |
 | Can't fix the score | Event-sourced score: edit, flip, insert or delete any point |
 | iOS-first | One codebase for iOS, Android and the web |
-| Hands busy | Voice scoring, spoken score, haptics, "who won?" prompt |
+| Hands busy | Voice scoring, sound effects, haptics, "who won?" prompt |
 | Coaching loop | Share link with timestamped notes and no account needed for the coach |
 | Accessibility | Screen-reader-first scoreboard, large buttons, high-contrast theme, hands-free play |
 

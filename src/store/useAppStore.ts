@@ -45,8 +45,8 @@ export interface Settings {
   /** Extra-large scoring buttons for low vision or motor accessibility. */
   largeButtons: boolean;
   haptics: boolean;
-  /** Announce the score aloud after every point. */
-  spokenScore: boolean;
+  /** Short sound effects for points, games and prompts. */
+  sounds: boolean;
   voiceCommands: boolean;
   /** Listen for ball strikes and prompt when a point is over. */
   autoDetectPoints: boolean;
@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highContrast: false,
   largeButtons: false,
   haptics: true,
-  spokenScore: true,
+  sounds: true,
   voiceCommands: false,
   autoDetectPoints: true,
   detailedTagging: false,

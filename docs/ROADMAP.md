@@ -5,7 +5,7 @@ Accuracy claims need a measurement first: see [AUTOSCORE-ACCURACY.md](AUTOSCORE-
 
 ## Shipped (v0.1 to v0.8)
 
-- Recording, tap and voice scoring, spoken score, stats, momentum, practice, coach links
+- Recording, tap and voice scoring, sound effects, stats, momentum, practice, coach links
 - Seam Vision on the owner's Mac: ball, court, bounce and player tracking, line calls, shot and
   serve speed, placement map, review overlay
 - Auto-scoring from video, and importing a match filmed earlier

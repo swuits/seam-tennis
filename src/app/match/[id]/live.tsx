@@ -14,8 +14,9 @@ import { Em } from '@/components/ui/Type';
 import { liveScoreProps } from '@/domain/liveScore';
 import { ballChangePoints, UMPIRE } from '@/domain/lore';
 import { currentServer } from '@/domain/scoring';
-import { buzz, speak } from '@/lib/feedback';
+import { buzz } from '@/lib/feedback';
 import { liveScore } from '@/lib/live/scoreActivity';
+import { playSound } from '@/lib/sounds';
 import { fadeIn, fadeOut } from '@/theme/motion';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
 import { useAppStore } from '@/store/useAppStore';
@@ -39,8 +40,10 @@ export default function LiveMatch() {
   const newBalls = pointCount > 0 && ballCalls.includes(pointCount - 1) && !isOver;
   useEffect(() => {
     if (newBalls) {
-      speak(UMPIRE.newBalls);
       buzz('warning');
+      // After the sound for the game that just ended.
+      const timer = setTimeout(() => playSound('newBalls'), 1200);
+      return () => clearTimeout(timer);
     }
   }, [newBalls, pointCount]);
 

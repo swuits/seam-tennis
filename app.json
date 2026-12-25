@@ -85,6 +85,13 @@
         {
           "photosPermission": "Seam opens the match videos you choose so it can score them."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Seam listens for ball strikes to detect when a point ends, and records match audio.",
+          "enableBackgroundPlayback": false
+        }
       ]
     ],
     "experiments": {

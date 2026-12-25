@@ -1,14 +1,16 @@
 /**
  * Everything the live match screen needs: score, clock, automatic point detection,
- * voice commands, spoken calls and haptics. The screen itself only renders.
+ * voice commands, sounds and haptics. The screen itself only renders.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetectedPoint, LivePointDetector } from '@/domain/detection/points';
 import { replay } from '@/domain/scoring';
+import { pointSound } from '@/domain/sounds';
 import { scoreCall } from '@/domain/speech';
 import { Point, ServeResult, Side, VideoSegment } from '@/domain/types';
 import { parseMatchCommand } from '@/domain/voice';
-import { buzz, speak } from '@/lib/feedback';
+import { announceScore, buzz } from '@/lib/feedback';
+import { isSounding, playSound } from '@/lib/sounds';
 import { useVoiceCommands } from '@/lib/useVoiceCommands';
 import { useAppStore } from '@/store/useAppStore';
 import { PointDetails } from '@/components/match/ScoringPad';
@@ -44,7 +46,8 @@ export function useLiveMatch(matchId: string, recording: boolean) {
     const m = store.getState().matches[matchId];
     if (!m) return;
     const state = replay(m.format, m.firstServer, m.points).state;
-    speak(scoreCall(state, m.format, names));
+    playSound(pointSound(state));
+    announceScore(scoreCall(state, m.format, names));
     buzz(state.lastEvent === 'match' || state.lastEvent === 'set' ? 'set' : state.lastEvent === 'game' ? 'game' : 'point');
   }, [matchId, names, store]);
 
@@ -75,11 +78,13 @@ export function useLiveMatch(matchId: string, recording: boolean) {
     store.getState().undoPoint(matchId);
     buzz('warning');
     const m = store.getState().matches[matchId];
-    if (m) speak(`Undone. ${scoreCall(replay(m.format, m.firstServer, m.points).state, m.format, names)}`);
+    playSound('undo');
+    if (m) announceScore(`Undone. ${scoreCall(replay(m.format, m.firstServer, m.points).state, m.format, names)}`);
   }, [matchId, names, store]);
 
   // Live detection: strikes come from the recorder (web) and are segmented here.
   const onStrike = useCallback((t: number) => {
+    if (isSounding()) return; // The microphone is hearing Seam, not a shot.
     detector.current.strike(t).forEach((e) => {
       if (e.type === 'rallyStart') setInRally(true);
     });
@@ -93,7 +98,8 @@ export function useLiveMatch(matchId: string, recording: boolean) {
         setInRally(false);
         setPending(e.point);
         buzz('select');
-        speak('Point. Who won?');
+        playSound('ask');
+        announceScore('Point. Who won?');
       });
       setInRally(detector.current.inRally);
     }, 250);
@@ -112,24 +118,19 @@ export function useLiveMatch(matchId: string, recording: boolean) {
         case 'undo':
           undo();
           break;
-        case 'score': {
-          const m = store.getState().matches[matchId];
-          if (m) speak(scoreCall(replay(m.format, m.firstServer, m.points).state, m.format, names), { force: true });
-          break;
-        }
         case 'fault':
           setSecondServe(true);
-          speak('Second serve.');
+          playSound('fault');
           break;
         case 'let':
-          speak('Let. First serve.');
+          playSound('let');
           setSecondServe(false);
           break;
         default:
           break;
       }
     },
-    [names, scorePoint, undo, matchId, store],
+    [names, scorePoint, undo],
   );
   const voice = useVoiceCommands(settings.voiceCommands && match?.status === 'live', onTranscript);
 

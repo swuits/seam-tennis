@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Launch } from "@/components/brand/Launch";
 import { AuthProvider } from "@/lib/auth";
+import { prepareSounds } from "@/lib/sounds";
 import { AutoSync } from "@/features/sync/AutoSync";
 import { useAppStore } from "@/store/useAppStore";
 import { ThemeProvider, useTheme } from "@/theme";
@@ -106,6 +107,9 @@ function useStoreReady(): boolean {
 
 export default function RootLayout() {
   const ready = useStoreReady();
+  useEffect(() => {
+    void prepareSounds();
+  }, []);
 
   return (
     <SafeAreaProvider>
