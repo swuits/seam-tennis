@@ -97,6 +97,21 @@ export default function Profile() {
         />
       </InkTheme>
 
+      <Section title="Your game">
+        <Card>
+          <Text style={t.type.body}>
+            What stands out across your matches, what to practise, and whether
+            your numbers are really moving.
+          </Text>
+          <Button
+            label="See takeaways & trends"
+            variant="secondary"
+            onPress={() => router.push("/trends")}
+            style={{ marginTop: 14 }}
+          />
+        </Card>
+      </Section>
+
       <Section
         title={`${stamps.length} of ${Object.keys(STAMPS).length} stamps`}
       >

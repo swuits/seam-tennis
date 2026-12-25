@@ -2,9 +2,11 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Text, View } from 'react-native';
+import { Takeaways } from '@/components/analytics/Takeaways';
 import { MatchRow } from '@/components/match/MatchRow';
 import { Card, Screen, Section } from '@/components/ui/Screen';
 import { computeStats, formatPct, headToHead, Ratio } from '@/domain/stats';
+import { useGameAnalysis } from '@/features/analytics/useMatchAnalysis';
 import { selectMatches, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { displayLine } from '@/theme/tokens';
@@ -19,6 +21,7 @@ export default function Opponent() {
   const matches = useMemo(() => all.filter((m) => m.opponentId === id), [all, id]);
   const h = useMemo(() => headToHead(matches), [matches]);
   const stats = useMemo(() => matches.map((m) => computeStats(m)), [matches]);
+  const game = useGameAnalysis(matches, opponent?.name);
 
   if (!opponent) return <Screen title="Not found">{null}</Screen>;
   const rows = [
@@ -51,6 +54,12 @@ export default function Opponent() {
           </View>
         ))}
       </Section>
+
+      {game.used ? (
+        <Section title={`Takeaways against ${opponent.name}`}>
+          <Takeaways insights={game.insights} empty="Nothing stands out beyond luck in your matches so far." limit={3} />
+        </Section>
+      ) : null}
 
       <Section title="Matches">
         {matches.map((m) => (

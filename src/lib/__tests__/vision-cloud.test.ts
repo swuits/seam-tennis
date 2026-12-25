@@ -16,6 +16,9 @@ jest.mock('@/lib/supabase', () => ({
   }),
 }));
 
+// Loading the real module takes seconds on a cold cache, which counted against the first test using it.
+jest.mock('expo-network', () => ({ NetworkStateType: { CELLULAR: 'CELLULAR' }, getNetworkStateAsync: async () => ({ type: 'WIFI', isConnected: true }) }));
+
 const mockBackup = jest.fn();
 const mockStream = jest.fn(async (o: { from: number; onChunk: (d: number, t: number) => void }) => {
   for (let k = o.from; k < 5; k++) o.onChunk(k + 1, 5);

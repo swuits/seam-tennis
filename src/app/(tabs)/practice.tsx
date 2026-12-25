@@ -1,6 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Controls";
@@ -10,17 +10,40 @@ import {
   sessionMinutes,
   summariseDrill,
 } from "@/domain/practice";
-import { selectSessions, useAppStore } from "@/store/useAppStore";
+import { suggestedDrills } from "@/domain/analytics/insights";
+import { useGameAnalysis } from "@/features/analytics/useMatchAnalysis";
+import { selectMatches, selectSessions, useAppStore } from "@/store/useAppStore";
 import { useTheme } from "@/theme";
 import { formatDate } from "@/components/match/MatchRow";
 import { Ring } from "@/components/ui/Ring";
 import { Em } from "@/components/ui/Type";
 
+const DEFAULT_PICKS = [0, 2, 6];
+
+/** Template indexes for "Name|Name" from a takeaway link; the usual starting picks otherwise. */
+function drillIndexes(asked: string | undefined): number[] {
+  const names = (asked ?? "").split("|");
+  const found = DRILL_TEMPLATES.flatMap((d, i) =>
+    names.includes(d.name) ? [i] : [],
+  );
+  return found.length ? found : DEFAULT_PICKS;
+}
+
 export default function Practice() {
   const t = useTheme();
   const sessions = useAppStore(useShallow(selectSessions));
   const createSession = useAppStore((s) => s.createSession);
-  const [picked, setPicked] = useState<number[]>([0, 2, 6]);
+  const { drills: asked } = useLocalSearchParams<{ drills?: string }>();
+  const matches = useAppStore(useShallow(selectMatches));
+  const { insights } = useGameAnalysis(matches);
+  const suggested = useMemo(() => suggestedDrills(insights), [insights]);
+  const [picked, setPicked] = useState<number[]>(() => drillIndexes(asked));
+  // Coming from a takeaway while this tab is already open: swap in the drills it asked for.
+  const [seen, setSeen] = useState(asked);
+  if (asked !== seen) {
+    setSeen(asked);
+    setPicked(drillIndexes(asked));
+  }
   const [title, setTitle] = useState("");
 
   const toggle = (i: number): void =>
@@ -47,6 +70,26 @@ export default function Practice() {
         Pick drills, then tap make or miss (or just say “in” / “out”). Seam
         tracks your percentages and streaks over time.
       </Text>
+
+      {suggested.length ? (
+        <Section title="Suggested from your matches">
+          <Card>
+            {suggested.map(({ drill, because }) => (
+              <View key={drill} style={{ marginBottom: 10 }}>
+                <Text style={t.type.bodyStrong}>{drill}</Text>
+                <Text style={t.type.small}>{because.detail}</Text>
+              </View>
+            ))}
+            <Button
+              label="Use these drills"
+              variant="secondary"
+              onPress={() =>
+                setPicked(drillIndexes(suggested.map((d) => d.drill).join("|")))
+              }
+            />
+          </Card>
+        </Section>
+      ) : null}
 
       <Section title="Drills">
         <View>

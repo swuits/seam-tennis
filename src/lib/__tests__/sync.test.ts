@@ -11,6 +11,9 @@ const BEN = 'bbbbbbbb-0000-4000-8000-000000000002';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+// Each simulated device loads its own copy of the app, on a real Postgres: seconds, not milliseconds, on a build server.
+jest.setTimeout(60_000);
+
 let db: TestDb;
 beforeAll(async () => {
   db = await TestDb.start();
