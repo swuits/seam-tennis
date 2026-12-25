@@ -4,7 +4,8 @@ import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Scoreboard } from '@/components/match/Scoreboard';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Controls';
-import { findHighlights, HighlightReason } from '@/domain/highlights';
+import { REASON_LABEL } from '@/domain/exportPlan';
+import { findHighlights } from '@/domain/highlights';
 import { buildMoments, neighbour, predictNext } from '@/domain/playback';
 import { initialState, replay } from '@/domain/scoring';
 import { Match, Point, VideoSegment } from '@/domain/types';
@@ -27,15 +28,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'long', label: 'Long rallies' },
   { value: 'lost', label: 'Points I lost' },
 ];
-
-const REASON_LABEL: Record<HighlightReason, string> = {
-  matchPoint: 'Match point',
-  setPoint: 'Set point',
-  breakPoint: 'Break point',
-  ace: 'Ace',
-  winner: 'Winner',
-  longRally: 'Long rally',
-};
 
 const RATES = [0.25, 0.5, 1, 2];
 const FRAME = 1 / 30;

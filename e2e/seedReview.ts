@@ -35,9 +35,9 @@ export const MATCH = {
   comments: [{ id: 'c1', t: 4.2, author: 'Coach', body: 'Early take-back', createdAt: '2026-12-01T12:00:00.000Z' }],
 };
 
-/** Put a match with three video parts and its analysis on this device. */
-export async function seedReview(page: Page): Promise<void> {
-  const clip = readFileSync(path.join(__dirname, 'fixtures', 'two-seconds.mp4')).toString('base64');
+/** Put a match with three video parts (each a copy of `file`) and its analysis on this device. */
+export async function seedReview(page: Page, file = path.join(__dirname, 'fixtures', 'two-seconds.mp4')): Promise<void> {
+  const clip = readFileSync(file).toString('base64');
   await page.goto('/');
   await page.evaluate(
     async ({ clip, match, vision, partSec }) => {

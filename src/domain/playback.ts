@@ -139,10 +139,16 @@ export function rallyWindow(points: readonly Point[], t: number): RallyWindow | 
   return started[started.length - 1] ?? windows[0] ?? null;
 }
 
+/** Index of the point being played at `t`, counting the moment around it. Null between points. */
+export function pointAt(points: readonly Point[], t: number): number | null {
+  const i = points.findIndex((p) => p.startT !== undefined && p.endT !== undefined && t >= p.startT - WINDOW_BEFORE_SEC && t <= p.endT + WINDOW_AFTER_SEC);
+  return i < 0 ? null : i;
+}
+
 /** Which point a moment belongs to, for labelling a note: "Point 12 · 30–40". Null between points. */
 export function momentLabel(match: Pick<Match, 'format' | 'firstServer' | 'points'>, t: number): string | null {
-  const i = match.points.findIndex((p) => p.startT !== undefined && p.endT !== undefined && t >= p.startT - WINDOW_BEFORE_SEC && t <= p.endT + WINDOW_AFTER_SEC);
-  if (i < 0) return null;
+  const i = pointAt(match.points, t);
+  if (i === null) return null;
   const score = replay(match.format, match.firstServer, match.points).contexts[i]?.scoreBefore;
   return `Point ${i + 1}${score ? ` · ${score}` : ''}`;
 }

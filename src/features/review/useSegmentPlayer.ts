@@ -3,10 +3,9 @@ import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoPlayer } from 'expo-video';
 import { useCallback, useEffect, useState } from 'react';
 import { VideoSegment } from '@/domain/types';
-import { signedUrl } from '@/lib/cloud/videoCloud';
-import { resolvePlayable } from '@/lib/video/videoStore';
 import { isFrameReady } from './frameReady';
 import { SegmentDeck, SlotId } from './segmentDeck';
+import { sourceFor } from './videoSource';
 
 /** While a finger is on the scrubber, land on a nearby frame instead of decoding the exact one. */
 const SCRUB_TOLERANCE_SEC = 0.25;
@@ -15,12 +14,6 @@ const setup = (p: VideoPlayer): void => {
   p.timeUpdateEventInterval = 0.1;
   p.loop = false;
 };
-
-async function sourceFor(seg: VideoSegment, ownerId?: string): Promise<string | null> {
-  const local = await resolvePlayable(seg, ownerId);
-  if (local) return local;
-  return seg.remotePath ? signedUrl(seg.remotePath) : null;
-}
 
 /** Fast, approximate seeking while dragging; exact again when it ends. */
 function setPlayerScrubbing(p: VideoPlayer, on: boolean): void {

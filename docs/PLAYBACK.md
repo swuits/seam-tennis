@@ -18,7 +18,21 @@ A point is a highlight when it is a match, set or break point, an ace, a winner,
 more shots. The weights that rank them are judgement calls, not something measured. An automatic guess
 marked "Check this" doesn't count as a winner or an ace. Rallies are cut to their last 25 seconds.
 Choosing "Highlights" on the review screen plays them back to back. `pickHighlights` keeps the best that
-fit a length, in playing order; it is there for exports, which don't exist yet.
+fit a length, in playing order; exports use it.
+
+## Exports
+
+"Make a video" on the review screen (`src/features/export/`) makes a 1080x1920 clip of up to 60 s for
+TikTok and Reels, or 1920x1080 of up to 10 minutes for YouTube, on the device; nothing is uploaded.
+`src/domain/exportPlan.ts` decides the cuts, framing and captions. The renderers only carry it out:
+
+- Browser: `renderer.web.ts` (mediabunny). Checked on real files by `e2e/export.spec.ts`.
+- iPhone: `modules/seam-export` (AVFoundation). `node modules/seam-export/checks/run.mjs` runs its core on
+  a Mac. **The app-facing wrapper has never been compiled and nothing has run on an iPhone.**
+- Android: not written. The card is hidden wherever there is no renderer.
+
+`coachParts` plans a small copy of a match (points only, 720p) for recordings too big to upload.
+Nothing makes or uploads those copies yet.
 
 ## What a coach sees
 
