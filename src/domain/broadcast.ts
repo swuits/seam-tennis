@@ -161,8 +161,8 @@ export function strikesAfter(hits: readonly number[], t: number, until: number):
 /** First serve in, second serve, or (with the point lost by the server) possibly a double fault. */
 export function judgeServes(ev: ServeEvidence): ServeVerdict {
   const n = ev.speeds.length;
-  // Nothing read (the board was never on screen): most points start with a first serve in.
-  if (n === 0) return { serve: 'first', confidence: 0.3 };
+  // Nothing read (the board was never on screen): unknown, rather than a guess the stats would count.
+  if (n === 0) return { serve: undefined, confidence: 0.3 };
   const last = ev.speeds[n - 1];
   const slow = ev.secondBelow !== null && last.speed < ev.secondBelow;
   if (n >= 2) {

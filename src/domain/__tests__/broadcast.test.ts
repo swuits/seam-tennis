@@ -92,9 +92,9 @@ describe('judgeServes', () => {
   it('reads two serves as a second serve', () => {
     expect(judgeServes({ speeds: [ev(10, 112), ev(25, 85)], hits: [], secondBelow: 98 }).serve).toBe('second');
   });
-  it('assumes a first serve, with low confidence, when the board was never read', () => {
+  it('leaves the serve unknown, with low confidence, when the board was never read', () => {
     const v = judgeServes({ speeds: [], hits: [], secondBelow: 98 });
-    expect(v.serve).toBe('first');
+    expect(v.serve).toBeUndefined();
     expect(v.confidence).toBeLessThan(0.5);
     expect(v.inPlayT).toBeUndefined();
   });

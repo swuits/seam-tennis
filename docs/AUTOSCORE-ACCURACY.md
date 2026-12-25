@@ -42,9 +42,9 @@ still rely on ball tracking (older table below).
 | Points won | 76–59 | **76–59** |
 | Break points won | 5/6 – 4/7 | **5/6 – 4/7** |
 | Return points won | 34/66 – 27/69 | **34/66 – 27/69** |
-| First serve, second serve or double fault, per point | — | **127 of 135 (94%)** |
-| 1st serves in | 45/69 – 38/66 (65%–58%) | 46/69 – 37/66 (67%–56%) |
-| 1st serve points won | 27/45 – 22/38 | 29/46 – 20/37 |
+| First serve, second serve or double fault, per point | — | **121 of 127 read (95%)**; 8 never on screen, left blank |
+| 1st serves in | 45/69 – 38/66 (65%–58%) | 40/63 – 35/64 (63%–55%) |
+| 1st serve points won | 27/45 – 22/38 | 24/40 – 18/35 |
 | 2nd serve points won | 15/24 – 10/28 | 13/23 – 12/29 |
 | Double faults | 2–7 | 2–6 (8 of 9 found, none invented) |
 | Aces | 1–4 | **0–0: not solved yet** |
@@ -71,13 +71,24 @@ Seam was told only the format and who served first. Nothing it used came from th
    the main camera for longer.
 
 **What's still wrong.**
-- **Aces.** An ace and a return the receiver just touched look and sound the same at 480p: the
-  ball is found in only about a third of frames, and broadcast audio rarely picks up the return.
-  The commentary is transcribed on-device and checked for "ace", but in this match the
-  commentators never said it.
-- **Serves.** 8 points have the wrong serve type, mostly a misread or a missed speed reading.
+- **Aces.** An ace (the receiver never touches the ball) and a return the receiver barely touches
+  look and sound almost the same on TV footage. Four ways of telling them apart were tried and
+  measured on this match, and none is good enough to ship. So Seam reports no aces rather than
+  wrong ones:
+  - **Racket sounds after the serve.** Returns are rarely audible under crowd and commentary noise;
+    the real aces fell in the middle of the returned serves.
+  - **The commentary,** transcribed on-device with Whisper. The commentators never said "ace" in
+    this match.
+  - **The ball's path at 480p.** The ball is found in only about a third of frames.
+  - **The ball's path at 720p60,** around every candidate serve, testing "served in, never comes
+    back over the net". Only 1 of the 5 aces passed, and more than 20 returned serves wrongly
+    passed too, because the tracker loses the ball or jumps to other objects. That is a limit of
+    the ball-tracking model on broadcast footage, not just resolution.
+- **Serves.** 6 points have the wrong serve type, mostly a misread or a missed speed reading. On 8
+  more, the speed display was never on screen, so Seam leaves the serve blank instead of guessing.
 
-The next step for aces is ball tracking on the 1080p version of the video.
+What would solve aces: a ball detector trained on broadcast tennis that keeps the ball through the
+return (TrackNet loses it), or a broadcaster's own data feed.
 
 ### Ball tracking only (no scoreboard: what a phone recording gets)
 

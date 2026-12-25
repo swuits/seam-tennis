@@ -102,6 +102,8 @@ export function inferPoint(shotsIn: readonly VisionShot[], bouncesIn: readonly V
   const first = bounceAfter(bounces, serveT - 0.05, serveT + BOUNCE_AFTER_SHOT_SEC);
   let firstCall: LineCall | undefined;
   let penalty = 0;
+  // No serve bounce seen: don't claim a first serve nobody saw (stats treat it as unknown).
+  if (!first) serve = undefined;
   if (first) {
     firstCall = judgeServe(first);
     // Sanity checks: in a real fault the receiver never plays the ball, and the second serve
