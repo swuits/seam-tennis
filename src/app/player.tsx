@@ -52,7 +52,7 @@ function LevelSection() {
       {system !== 'unset' ? (
         <>
           <Field label={`Your ${LEVEL_SYSTEMS[system].label}`} value={text} onChangeText={setText} onBlur={save} onSubmitEditing={save} error={error} keyboardType="decimal-pad" maxLength={5} />
-          <Text style={t.type.small}>{LEVEL_SYSTEMS[system].hint}. Your own number; the Seam rating is worked out separately from your matches.</Text>
+          <Text style={t.type.small}>{LEVEL_SYSTEMS[system].hint}.</Text>
         </>
       ) : null}
     </Section>

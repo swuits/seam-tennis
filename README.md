@@ -15,8 +15,8 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 |---|---|---|
 | 🎥 | **Recording in segments** | Video is saved as you play, in 1-minute segments, and the web app also writes every second to disk. The score is saved after every point. If the app closes mid-match, the finished segments and the score are still there. Recovering the unfinished last segment is in progress. |
 | 🔊 | **Automatic point detection** | Listens for ball strikes. When the court goes quiet after a rally, Seam asks **"Who won?"**. First-serve faults are folded into the next point. Live in the browser; on phones it runs on the recorded video. |
-| 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo", "what's the score". Works on iOS, Android and Chrome/Edge/Safari. |
-| 📣 | **Umpire-style spoken score** | "Thirty fifteen", "Advantage Alex", "Game, set and match". The server's score is called first, like a real umpire. |
+| 🗣️ | **Voice scoring** | "My point", "their point, unforced error", "fault", "let", "undo". Works on iOS, Android and Chrome/Edge/Safari. |
+| 🔔 | **Sounds you can read** | A soft rising note when you win a point, a falling one when you don't, and longer ones for games, sets and the match, so you know the score moved without looking. |
 | 🎾 | **Complete tennis scoring** | Deuce/advantage or no-ad, tiebreaks, 10-point match tiebreak, short sets, best of 1/3/5, advantage final set, correct serve rotation and change of ends. |
 | 🤖 | **Auto-scoring** | After a match, Seam Vision decides who won each point (ace, double fault, out, net, winner) with a confidence per point. Use its score, or get a second opinion on yours. |
 | 📼 | **Import a recording** | Pick a match you filmed (Photos or Files), say who served first, and Seam scores every point from the footage. Long videos go to your Mac in 45 MB pieces that are deleted from the cloud as they arrive, so even a 2-hour match fits the free storage tier. |
@@ -32,7 +32,7 @@ One codebase for **iPhone, Android and the web**, built with Expo (React Native)
 | 🎯 | **Weekly goals & streaks** | Minutes on court, matches per week and first-serve target. |
 | 🔒 | **Live score on the Lock Screen** | While you score, the match sits on the Lock Screen and in the Dynamic Island (iOS Live Activity via Expo Widgets). |
 | 🌬️ | **Court conditions** | Logs temperature and wind when a match starts (Open-Meteo, no key), with a coach's read: "Windy. Shorter toss, more margin." |
-| 📈 | **Seam rating** | A personal Elo weighted by games won, like UTR. Opponents get rated too, with an expected split before you play them. |
+| 🎾 | **Keep-ups** | A tiny game in a service box on Home: tap each time the ball drops. It gets quicker, and your best stays on the court. |
 | 🧊 | **Clutch stats** | Pressure points, deuce points, tiebreak points, set and match points converted or saved, bounce-back rate and a clutch index. |
 | 🏷️ | **Stamps** | Bagels, breadsticks, golden sets, love holds, comebacks, saved match points, the surfaces, and a Career Slam. |
 | 🎾 | **"New balls, please"** | Called at the right games (after 7, then every 9), never at the start of a tiebreak. |
@@ -46,7 +46,7 @@ Accessibility was part of the design from the start:
 - **Large-button mode** gives 64pt targets and 1.5× scoring buttons. Normal targets are at least 48pt.
 - **High-contrast theme** (AAA, black/yellow/cyan) is readable in direct sun. Light and dark themes meet AA.
 - You and your opponent are distinguished by **label and position**, never by colour alone.
-- **Hands-free play**: voice commands, spoken score and haptic feedback for points, games and sets.
+- **Hands-free play**: voice commands, distinct sounds and haptic feedback for points, games and sets. VoiceOver and TalkBack still hear the full score.
 - Respects the system text size, with an option to reduce motion.
 - Automated axe (WCAG 2 A/AA) checks run in the E2E suite.
 
@@ -54,26 +54,27 @@ Accessibility was part of the design from the start:
 
 ## Design
 
-"Centre Court Editorial": a white page, near-black ink, and one optic-yellow accent used the way
-a ball is used on a court.
+The app is a tennis court, and every match is a poster.
 
-- **One typeface, the system's own.** SF Pro on Apple devices, the platform's sans elsewhere.
-  Weight and size set the hierarchy, and titles are two-tone, with the last words in grey
-  ("Every point, kept."). There are no text fonts to download.
-- **Calm motion.** Springs you can interrupt, native push and pop with swipe-back from anywhere on
-  the screen, and quick cross-fades between tabs. Reduce Motion is respected throughout.
-- **Controls with weight.** Pill buttons sink when touched, ending a match takes a hold, and the
-  floating tab bar shrinks as you scroll.
-- **True to tennis.** The scoreboard follows the hand-turned green boards at grass-court
-  tournaments, and each match card is a ticket whose barcode is the match itself: one bar per
-  point, tall for the ones you won.
+- **The court is the interface.** Pick hard blue, clay or grass, and the whole app is painted in it.
+  Home is a court, and each box goes somewhere. In a match, tap the half of the player who won the point. The ball flies to the next
+  server and the net says what the point means ("Break point, Sam").
+- **Every match prints its own poster,** with colours and a picture from its surface. They hang on
+  your wall, and you can share them as a picture.
+- **Every point is a tile.** Circles are yours, squares are theirs, and the white one is the point
+  that turned the match.
+- **An opening worth watching.** The logo spins as a real 3D ball, bounces and lands on your
+  baseline, in about a second and without ever blocking a tap. A four-step welcome then shows where
+  to put the phone and lets you win a match point.
+- **Motion you can interrupt.** Springs throughout, buttons that sink when touched, a hold to end a
+  match. Reduce Motion is respected everywhere.
 
-Light, dark and high-contrast themes share the same tokens. See [docs/DESIGN.md](docs/DESIGN.md)
-for the full system, its references and before/after screenshots.
+Light, night and high-contrast themes share the same tokens. See [docs/DESIGN.md](docs/DESIGN.md)
+for the full system and before/after screenshots.
 
-| Home | Live | Match | Passport |
+| Home | Live | Match | Wall |
 |---|---|---|---|
-| ![](docs/screens/after/01-home.png) | ![](docs/screens/after/06-live.png) | ![](docs/screens/after/07-match-summary.png) | ![](docs/screens/after/04-you-2.png) |
+| ![](docs/screens/after/01-home.png) | ![](docs/screens/after/06-live.png) | ![](docs/screens/after/07-match-summary.png) | ![](docs/screens/after/02-matches.png) |
 
 ## Quick start
 

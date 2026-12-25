@@ -38,7 +38,10 @@ Point times come from one of three sources, best first:
   - `get_shared_match(token)` returns the match JSON (minus the token) and its comments.
   - `add_shared_comment(token, t, author, body)` is length-checked and rate-limited to 20 per match per minute.
 - **`/api/detect-points`** verifies the caller's JWT, checks with a strict regex that every path is inside the caller's own folder, and downloads *as the user*, so RLS still applies.
-- **`/api/share-video`** is the only place the secret key is used. It looks up one match by token and returns 1-hour signed URLs for its video and its analysis (`vision.json`). It only signs files directly inside that match's own folder, because the paths come from a record its owner can edit. The share page fetches new URLs every 45 minutes.
+- **`/api/share-video`** is the only place the secret key is used. It looks up one match by token and returns 1-hour signed URLs for its video (or its smaller coach video) and its analysis (`vision.json`). It only signs files directly inside that match's own folder, because the paths come from a record its owner can edit. The share page fetches new URLs every 45 minutes.
+- **ffmpeg** on the server accepts real video containers only (`ffmpegArgs`), not playlists that could point at other files.
+- **Limits per account** (`20261225090000_abuse_limits.sql`): 4 MB per record, 100 MB per table, 10 waiting and 50 daily analyses, 1,000 comments per match. `src/lib/__tests__/security.test.ts` runs the attacks.
+- **Content Security Policy** (`vercel.json`): the site only runs its own scripts and only talks to Supabase and Open-Meteo. A new outside service must be added there. `npm run build:web` copies the headers to `dist/serve.json`, so the e2e tests run with them.
 - All network input is validated with zod at the boundary, and the client never trusts remote JSON shapes.
 - Security headers are set in `vercel.json`: HSTS, nosniff, frame DENY, a strict referrer policy, and a permissions policy that allows camera and microphone only on the same origin.
 
@@ -99,7 +102,7 @@ Platform files use the `.web.ts(x)` suffix and share a typed interface (`compone
 | Module | Kind | What it does |
 |---|---|---|
 | `src/domain/lore.ts` | pure | Ball-change schedule (ITF 7/9), match and career stamps, surfaces, umpire microcopy, daily "from the chair" notes |
-| `src/domain/rating.ts` | pure | Seam rating: Elo weighted by share of games won, opponents rated by the same matches |
+| `src/domain/keepUps.ts` | pure | The keep-ups game on Home: how long each flight lasts and what a tap does |
 | `src/domain/clutch.ts` | pure | Pressure, deuce, tiebreak, set/match points, bounce-back and clutch index |
 | `src/domain/weather.ts` | pure | Open-Meteo URL, response validation (zod), wind/heat read-outs |
 | `src/domain/liveScore.ts` | pure | Lock-screen summary of a match (sets, game, status line, short names) |
@@ -149,3 +152,33 @@ phone                              Supabase                         Mac worker
   (every new recording) still use the normal one-file backup.
 - 60 fps video is analysed at every second frame (`engine.frame_stride`), matching the ~30 fps
   the ball and bounce models were trained on and halving the work.
+
+## Analytics and coaching
+
+Everything is worked out from the point list and the Seam Vision result when a screen opens.
+Nothing is stored, so correcting a point corrects every number.
+
+```
+match.points ──► stats.ts, clutch.ts ─────────────┐
+     │                                            ▼
+     └─► analytics/evidence.ts ──► insights.ts ──► takeaways + drills
+             ▲            └──────► trends.ts ────► recent v earlier matches
+vision ──► analytics/shots.ts (whose shot was it?)
+```
+
+| Module | Kind | What it does |
+|---|---|---|
+| `src/domain/analytics/confidence.ts` | pure | Wilson interval, two-rate comparison, median |
+| `src/domain/analytics/shots.ts` | pure | Gives each bounce to a player, drops impossible ones, speed/depth/direction |
+| `src/domain/analytics/evidence.ts` | pure | Raw counts for one match; counts add up across matches |
+| `src/domain/analytics/insights.ts` | pure | One small rule per takeaway, each with counts, certainty and drills |
+| `src/domain/analytics/trends.ts` | pure | Recent v earlier matches, allowing for normal match-to-match variation |
+| `src/domain/analytics/glossary.ts` | pure | The explanation behind every metric |
+| `src/features/analytics/useMatchAnalysis.ts` | hook | Connects the store to the modules above |
+| `src/components/analytics/*`, `src/app/analysis/[id].tsx`, `src/app/trends.tsx` | UI | Takeaway cards, bars, shot panel, tap-to-explain rows |
+
+**Adding a metric:** add it to `glossary.ts` first (the type makes the explanation compulsory),
+then count it in `evidence.ts`. **Adding a takeaway:** add a rule to `insights.ts`, then run
+`scripts/analytics/check-insights.ts` to see whether it holds in matches it hasn't seen.
+
+What has and hasn't been measured: [ANALYTICS-ACCURACY.md](ANALYTICS-ACCURACY.md).

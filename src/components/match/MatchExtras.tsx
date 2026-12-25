@@ -8,7 +8,7 @@ import { StampId } from '@/domain/lore';
 import { formatPct, Ratio } from '@/domain/stats';
 import { Conditions } from '@/domain/types';
 import { compass, heatNote, sky, windNote } from '@/domain/weather';
-import { useTheme } from '@/theme';
+import { InkTheme, useTheme } from '@/theme';
 
 export function StampsRow({ ids }: { ids: StampId[] }) {
   if (!ids.length) return null;
@@ -21,7 +21,13 @@ export function StampsRow({ ids }: { ids: StampId[] }) {
   );
 }
 
-export function ConditionsCard({ c }: { c: Conditions }) {
+export const ConditionsCard = ({ c }: { c: Conditions }) => (
+  <InkTheme ink="sky">
+    <ConditionsBody c={c} />
+  </InkTheme>
+);
+
+function ConditionsBody({ c }: { c: Conditions }) {
   const t = useTheme();
   const heat = heatNote(c.tempC);
   return (
@@ -35,7 +41,7 @@ export function ConditionsCard({ c }: { c: Conditions }) {
           <Eyebrow>Wind</Eyebrow>
           <Numeral value={String(c.windKmh)} unit={` km/h ${compass(c.windDeg)}`} size={34} />
         </View>
-        <View style={[styles.arrow, { borderColor: t.color.hairline }]} accessible accessibilityLabel={`Wind from the ${compass(c.windDeg)}`}>
+        <View style={[styles.arrow, { borderColor: t.color.text }]} accessible accessibilityLabel={`Wind from the ${compass(c.windDeg)}`}>
           <Text style={{ fontSize: 20, color: t.color.text, transform: [{ rotate: `${(c.windDeg + 180) % 360}deg` }] }}>↑</Text>
         </View>
       </View>
@@ -62,7 +68,13 @@ function Line({ label, r }: { label: string; r: Ratio }) {
   );
 }
 
-export function ClutchCard({ c }: { c: ClutchStats }) {
+export const ClutchCard = ({ c }: { c: ClutchStats }) => (
+  <InkTheme ink="pink">
+    <ClutchBody c={c} />
+  </InkTheme>
+);
+
+function ClutchBody({ c }: { c: ClutchStats }) {
   const t = useTheme();
   const idx = c.clutchIndex;
   return (
@@ -72,7 +84,7 @@ export function ClutchCard({ c }: { c: ClutchStats }) {
           <Eyebrow>Clutch index</Eyebrow>
           <Numeral value={idx === null ? '—' : `${idx > 0 ? '+' : ''}${idx}`} unit={idx === null ? '' : ' pts'} size={40} />
         </View>
-        <Text style={[t.type.small, { flex: 1.4 }]}>{describeClutch(idx)}</Text>
+        <Text style={[t.type.small, { flex: 1.4 }]}>{describeClutch(idx, c.verdict)}</Text>
       </View>
       <View style={{ marginTop: 8 }}>
         <Rows>
@@ -100,6 +112,6 @@ export function ClutchCard({ c }: { c: ClutchStats }) {
 const styles = StyleSheet.create({
   stamps: { gap: 14, paddingVertical: 8, paddingHorizontal: 4 },
   condRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  arrow: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  arrow: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   line: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11 },
 });

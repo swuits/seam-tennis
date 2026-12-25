@@ -6,7 +6,8 @@ import { MATCH, PART_SEC, seedReview, VISION } from './seedReview';
 /** A coach opening a share link, with the server's answers mocked. Needs a build with cloud settings. */
 const TOKEN = 'a'.repeat(32);
 const clip = readFileSync(path.join(__dirname, 'fixtures', 'two-seconds.mp4'));
-const FILES = 'https://files.seam.test';
+/** On Supabase's domain, like real signed links: the site's security policy blocks any other host. */
+const FILES = 'https://files.supabase.co';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 test.beforeEach(async ({ page }) => {

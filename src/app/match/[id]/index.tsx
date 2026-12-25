@@ -2,10 +2,11 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Share, Text, View } from 'react-native';
+import { AnalysisCard } from '@/components/analytics/AnalysisCard';
 import { MomentumChart } from '@/components/match/MomentumChart';
 import { PointList } from '@/components/match/PointList';
-import { Scoreboard } from '@/components/match/Scoreboard';
 import { StatsTable } from '@/components/match/StatsTable';
+import { MatchHero } from '@/components/poster/MatchHero';
 import { VisionCard } from '@/components/vision/VisionCard';
 import { ClutchCard, ConditionsCard, StampsRow } from '@/components/match/MatchExtras';
 import { Scorecard } from '@/components/tennis/Scorecard';
@@ -14,7 +15,7 @@ import { HoldButton } from '@/components/ui/HoldButton';
 import { Card, Screen, Section } from '@/components/ui/Screen';
 import { Eyebrow, Numeral } from '@/components/ui/Type';
 import { computeClutch } from '@/domain/clutch';
-import { ballChangePoints, matchStamps, SURFACES } from '@/domain/lore';
+import { ballChangePoints, matchStamps } from '@/domain/lore';
 import { replay, setLabel } from '@/domain/scoring';
 import { computeStats } from '@/domain/stats';
 import { formatClock } from '@/domain/video';
@@ -26,6 +27,8 @@ import { isCloudEnabled } from '@/lib/supabase';
 import { deleteOwner } from '@/lib/video/videoStore';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
+import { INK } from '@/theme/tokens';
+import { Later } from '@/components/ui/Later';
 import { formatDate } from '@/components/match/MatchRow';
 
 export default function MatchSummary() {
@@ -58,7 +61,6 @@ export default function MatchSummary() {
     );
   }
   const { r, stats, clutch, stamps, balls } = computed;
-  const surface = match.surface ? SURFACES[match.surface] : null;
   const names = { me: match.myName, opp: match.opponentName };
   const setBreaks = r.contexts.filter((c) => c.event === 'set').map((c) => c.index);
   const hasVideo = match.video.length > 0;
@@ -93,19 +95,17 @@ export default function MatchSummary() {
   };
 
   return (
-    <Screen eyebrow={[formatDate(match.createdAt), surface?.label, match.location].filter(Boolean).join(' · ')} title={`vs ${match.opponentName}`}>
-      <View style={{ marginTop: 12 }}>
-        <Scoreboard state={r.state} format={match.format} names={names} />
-      </View>
+    <Screen compactTitle={`vs ${match.opponentName}`} edges={['left', 'right']}>
+      <MatchHero match={match} />
 
       {scoringImport && isCloudEnabled ? (
-        <Section eyebrow="Imported recording" title="Scoring from the video">
+        <Section title="Scoring from the video">
           <VisionCard match={match} />
         </Section>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-        {hasVideo ? <Button label="▶  Watch & review" onPress={() => router.push(`/match/${match.id}/review`)} style={{ flexGrow: 1 }} /> : null}
+        {hasVideo ? <Button label="Watch and review" onPress={() => router.push(`/match/${match.id}/review`)} style={{ flexGrow: 1 }} /> : null}
         {!r.state.winner && !scoringImport ? <Button label="Continue scoring" variant="secondary" onPress={() => {
           useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: 'live' }));
           router.push({ pathname: '/match/[id]/live', params: { id: match.id, record: hasVideo ? '1' : '0' } });
@@ -140,14 +140,21 @@ export default function MatchSummary() {
       </View>
 
       {stamps.length ? (
-        <Section eyebrow="Stamped" title="Earned this match">
+        <Section title="Earned this match">
           <StampsRow ids={stamps} />
         </Section>
       ) : null}
 
       {match.conditions ? (
-        <Section eyebrow="Conditions" title="On court">
+        <Section title="On court">
           <ConditionsCard c={match.conditions} />
+        </Section>
+      ) : null}
+
+      <Later>
+      {match.points.length ? (
+        <Section title="Analysis">
+          <AnalysisCard match={match} />
         </Section>
       ) : null}
 
@@ -161,7 +168,7 @@ export default function MatchSummary() {
         </Section>
       ) : null}
 
-      <Section eyebrow="Big points" title="Under pressure">
+      <Section title="Under pressure">
         <ClutchCard c={clutch} />
       </Section>
 
@@ -225,7 +232,7 @@ export default function MatchSummary() {
         <View style={{ marginTop: 36 }}>
           <Scorecard
             title="Official scorecard"
-            subtitle={`${names.me} v ${names.opp} · ${formatDate(match.createdAt)}`}
+            subtitle={`${names.me} v ${names.opp}, ${formatDate(match.createdAt)}`}
             lines={[
               { label: 'Result', value: r.state.sets.map(setLabel).join(' ') },
               { label: 'Winner', value: names[r.state.winner] },
@@ -235,7 +242,7 @@ export default function MatchSummary() {
               { label: 'Ball changes', value: String(balls) },
               ...(stats.durationSec !== null ? [{ label: 'Time on court', value: formatClock(stats.durationSec) }] : []),
             ]}
-            footer={<Text style={[t.type.small, { textAlign: 'center', fontSize: 11 }]}>Thank you. Seam · scored point by point</Text>}
+            footer={<Text style={[t.type.small, { textAlign: 'center', color: t.isHighContrast ? t.color.text : INK }]}>Scored point by point with Seam</Text>}
           />
         </View>
       ) : null}
@@ -244,6 +251,7 @@ export default function MatchSummary() {
         {match.opponentId ? <Button label={`Head to head vs ${match.opponentName}`} variant="secondary" onPress={() => router.push(`/opponent/${match.opponentId}`)} /> : null}
         <HoldButton label="Hold to delete match" a11yLabel="Delete match" tone="danger" onConfirm={del} />
       </View>
+      </Later>
     </Screen>
   );
 }

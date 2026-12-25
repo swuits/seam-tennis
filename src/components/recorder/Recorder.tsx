@@ -93,5 +93,5 @@ export function Recorder({ ownerId, recordVideo, active, clockStartMs, nextSegme
 }
 
 const styles = StyleSheet.create({
-  box: { overflow: 'hidden', borderRadius: 18, alignItems: 'center', justifyContent: 'center', padding: 16, minHeight: 180 },
+  box: { overflow: 'hidden', borderRadius: 0, alignItems: 'center', justifyContent: 'center', padding: 16, minHeight: 180 },
 });

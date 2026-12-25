@@ -87,7 +87,7 @@ export default function SharedMatch() {
   const names = { me: match.myName, opp: match.opponentName };
 
   return (
-    <Screen eyebrow="Shared on Seam" title={`${match.myName} vs ${match.opponentName}`}>
+    <Screen note="Shared on Seam" title={`${match.myName} vs ${match.opponentName}`}>
       <View style={{ marginTop: 12 }}>
         <Scoreboard state={computed.r.state} format={match.format} names={names} />
       </View>

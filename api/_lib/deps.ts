@@ -34,10 +34,23 @@ async function ffmpegToPcm(bytes: Uint8Array, sampleRate: number): Promise<Float
   }
 }
 
+/** Longer than any upload can be useful; stops a tiny file that unpacks into hours of sound. */
+const MAX_AUDIO_SEC = 1800;
+
+/**
+ * The input is whatever a user uploaded. Accept real video files only: ffmpeg also reads playlist
+ * formats that can point at files on this server or at other addresses.
+ */
+export const ffmpegArgs = (inputPath: string, sampleRate: number): string[] => [
+  '-hide_banner', '-loglevel', 'error', '-nostdin',
+  '-protocol_whitelist', 'file', '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm',
+  '-i', inputPath, '-t', String(MAX_AUDIO_SEC), '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1',
+];
+
 function runFfmpeg(inputPath: string, sampleRate: number): Promise<Float32Array> {
   const bin = (ffmpegStatic as unknown as string | null) ?? 'ffmpeg';
   return new Promise((resolve, reject) => {
-    const proc = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', inputPath, '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1']);
+    const proc = spawn(bin, ffmpegArgs(inputPath, sampleRate));
     const chunks: Buffer[] = [];
     let stderr = '';
     proc.stdout.on('data', (c: Buffer) => chunks.push(c));

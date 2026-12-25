@@ -45,8 +45,8 @@ export interface Settings {
   /** Extra-large scoring buttons for low vision or motor accessibility. */
   largeButtons: boolean;
   haptics: boolean;
-  /** Announce the score aloud after every point. */
-  spokenScore: boolean;
+  /** Short sound effects for points, games and prompts. */
+  sounds: boolean;
   voiceCommands: boolean;
   /** Listen for ball strikes and prompt when a point is over. */
   autoDetectPoints: boolean;
@@ -60,6 +60,10 @@ export interface Settings {
   onboarded: boolean;
   /** Back up and upload video only on Wi-Fi: an hour of video is over 1 GB. */
   wifiOnlyUploads: boolean;
+  /** The surface the app is painted in until a match says otherwise. Unset: your last match's. */
+  court?: NonNullable<Match['surface']>;
+  /** Most hits in a row at keep-ups, the game on Home. Unset until you play. */
+  keepUpsBest?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -68,7 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highContrast: false,
   largeButtons: false,
   haptics: true,
-  spokenScore: true,
+  sounds: true,
   voiceCommands: false,
   autoDetectPoints: true,
   detailedTagging: false,

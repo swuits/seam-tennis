@@ -74,9 +74,14 @@ describe('handleDetect', () => {
     expect((res.body as { error: string }).error).toMatch(/No audio found/);
   });
 
-  test('reports download failures', async () => {
+  test('the same file cannot be listed many times to burn server time', async () => {
+    expect((await handleDetect('Bearer good', body(Array(50).fill(`${USER}/${MATCH}/seg-0.mp4`)), deps())).status).toBe(400);
+  });
+
+  test('reports download failures without server details', async () => {
     const res = await handleDetect('Bearer good', body([`${USER}/${MATCH}/seg-0.mp4`]), deps({ download: async () => Promise.reject(new Error('gone')) }));
     expect(res.status).toBe(502);
+    expect(JSON.stringify(res.body)).not.toContain('gone');
   });
 });
 
@@ -108,7 +113,7 @@ describe('handleShareVideo', () => {
 
   test("never signs a file outside the match's own folder, whatever its record says", async () => {
     const signed: string[] = [];
-    const stored = ['victim/match/seg-0.mp4', 'x/other/seg-0.mp4', 'x/y/../../victim/match/seg-0.mp4', 'x/yy/seg-0.mp4', 'x/y/seg-1.mp4'];
+    const stored = ['victim/match/seg-0.mp4', 'x/other/seg-0.mp4', 'x/y/../../victim/match/seg-0.mp4', 'x/yy/seg-0.mp4', 7 as unknown as string, 'x/y/seg-1.mp4'];
     await handleShareVideo('a'.repeat(32), {
       findShared: async () => ({ folder: 'x/y', segments: stored.map((remotePath, index) => ({ index, offset: index, remotePath })) }),
       signUrls: async (paths) => {
