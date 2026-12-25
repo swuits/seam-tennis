@@ -81,7 +81,11 @@ test.describe('moving between pages', () => {
 
   test('never makes you wait: taps during a transition count, and the last one wins', async ({ page }) => {
     await openAsPlayer(page, '/');
-    for (const tab of ['matches', 'practice', 'profile', 'matches', 'practice']) await page.getByTestId(`tab-${tab}`).click({ force: true, delay: 0 });
+    // About as fast as two thumbs can go, and well inside a 340 ms transition.
+    for (const tab of ['matches', 'practice', 'profile', 'matches', 'practice']) {
+      await page.getByTestId(`tab-${tab}`).click({ force: true, delay: 0 });
+      await page.waitForTimeout(90);
+    }
     await expect(page).toHaveURL(/\/practice$/);
     await settled(page);
     await expect(page.getByTestId('tab-practice')).toHaveAttribute('aria-selected', 'true');

@@ -14,6 +14,7 @@ import { PAGE_MOTION_CSS } from './pageMotionCss';
 
 /** The old page holds still until the next one is ready. If nothing changes (a dead link), let go. */
 const GIVE_UP_MS = 300;
+const ALREADY_THERE_MS = 30;
 const POSTER = 'seam-poster';
 
 export const browserMovesPages = typeof document !== 'undefined' && 'startViewTransition' in document;
@@ -90,7 +91,8 @@ export function movePage(navigate: () => void, to: string | null = null, back = 
     arriving += 1;
     try {
       await new Promise<void>((resolve) => {
-        const limit = setTimeout(resolve, GIVE_UP_MS);
+        // Back to the page already showing (quick taps there and back): no page will report in.
+        const limit = setTimeout(resolve, to === shown ? ALREADY_THERE_MS : GIVE_UP_MS);
         waiting = [
           ...waiting,
           () => {
@@ -160,12 +162,14 @@ if (browserMovesPages) {
       if (!caught || e.target !== root) return;
       caught = false;
       const { clientX, clientY } = e;
-      const pass = (): void => {
+      const pass = (): boolean => {
         const under = document.elementFromPoint(clientX, clientY);
-        if (under && under !== root) under.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY }));
+        if (!under || under === root) return false;
+        under.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY }));
+        return true;
       };
-      if (running) running.finished.then(pass, pass);
-      else pass();
+      // Usually the page is touchable again by now. If not, as soon as it is.
+      if (!pass()) running?.finished.then(pass, pass);
     },
     { capture: true },
   );
