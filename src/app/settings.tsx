@@ -1,7 +1,8 @@
+import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { Field, Segmented, ToggleRow } from '@/components/ui/Controls';
 import { Card, Screen, Section } from '@/components/ui/Screen';
-import { speak } from '@/lib/feedback';
+import { playSound } from '@/lib/sounds';
 import { ThemeMode, useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
 import { Button } from '@/components/ui/Button';
@@ -33,17 +34,29 @@ export default function Settings() {
       </Section>
 
       <Section title="Feedback">
-        <ToggleRow label="Speak the score" hint="Umpire-style calls after every point, e.g. “Thirty fifteen”" value={s.spokenScore} onChange={(v) => set({ spokenScore: v })} />
+        <ToggleRow
+          label="Sound effects"
+          hint="A rising note when you win a point, a falling one when you don’t"
+          value={s.sounds}
+          onChange={(v) => {
+            set({ sounds: v });
+            playSound('pointMe');
+          }}
+        />
         <ToggleRow label="Haptics" hint="Vibrate on points, games and sets" value={s.haptics} onChange={(v) => set({ haptics: v })} />
-        <Button label="Test spoken score" variant="ghost" onPress={() => speak('Thirty fifteen.', { force: true })} />
+        <Button label="Hear the match sound" variant="ghost" disabled={!s.sounds} onPress={() => playSound('match')} />
       </Section>
 
       <Section title="Scoring">
-        <ToggleRow label="Voice commands" hint="“My point”, “their point”, “fault”, “undo”, “what's the score”" value={s.voiceCommands} onChange={(v) => set({ voiceCommands: v })} />
+        <ToggleRow label="Voice commands" hint="“My point”, “their point”, “fault”, “undo”" value={s.voiceCommands} onChange={(v) => set({ voiceCommands: v })} />
         <ToggleRow label="Detect when points end" hint="Listens for ball strikes and asks who won" value={s.autoDetectPoints} onChange={(v) => set({ autoDetectPoints: v })} />
         <ToggleRow label="Score matches from video automatically" hint="When a match with video ends, upload it and let Seam Vision fill in the score (needs an account and the worker on your Mac)" value={s.autoAnalyse} onChange={(v) => set({ autoAnalyse: v })} />
         <ToggleRow label="Tag serve and shot details" hint="Adds 1st/2nd serve and how the point ended" value={s.detailedTagging} onChange={(v) => set({ detailedTagging: v })} />
         <ToggleRow label="Log court conditions" hint="Checks your location once when a match starts to record temperature and wind (Open-Meteo)" value={s.logWeather} onChange={(v) => set({ logWeather: v })} />
+      </Section>
+
+      <Section title="Help">
+        <Button label="Replay the welcome" variant="secondary" hint="Phone placement and a practice point" onPress={() => router.push('/welcome')} />
       </Section>
 
       <Section title="Privacy">

@@ -65,5 +65,5 @@ export function Takeaways({ insights, empty, limit = 4 }: { insights: readonly I
 
 const styles = StyleSheet.create({
   tags: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sure: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 2 },
+  sure: { borderRadius: 4, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 2 },
 });

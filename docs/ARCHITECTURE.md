@@ -14,7 +14,7 @@
             │  addPoint(winner, details, timing)
             ▼
    Zustand store (persisted: AsyncStorage / localStorage)
-            │  replay()                          ▲ applyRemote (last-write-wins)
+            │  replay()                          ▲ mergeRemote (by server revision)
             ▼                                    │
  Scoreboard · Stats · Momentum · Speech     lib/sync ⇄ Supabase (matches, practice_sessions,
                                                         opponents, match_comments)
@@ -39,16 +39,52 @@ Point times come from one of three sources, best first:
   - `add_shared_comment(token, t, author, body)` is length-checked and rate-limited to 20 per match per minute.
 - **`/api/detect-points`** verifies the caller's JWT, checks with a strict regex that every path is inside the caller's own folder, and downloads *as the user*, so RLS still applies.
 - **`/api/share-video`** is the only place the secret key is used. It looks up one match by token and returns 1-hour signed URLs.
+- **`/api/share-video`** only signs files directly inside the shared match's own folder, because the record it reads can be edited by its owner.
+- **ffmpeg** on the server accepts real video containers only (`ffmpegArgs`), not playlists that could point at other files.
+- **Limits per account** (`20261225090000_abuse_limits.sql`): 4 MB per record, 100 MB per table, 10 waiting and 50 daily analyses, 1,000 comments per match. `src/lib/__tests__/security.test.ts` runs the attacks.
+- **Content Security Policy** (`vercel.json`): the site only runs its own scripts and only talks to Supabase and Open-Meteo. A new outside service must be added there. `npm run build:web` copies the headers to `dist/serve.json`, so the e2e tests run with them.
 - All network input is validated with zod at the boundary, and the client never trusts remote JSON shapes.
 - Security headers are set in `vercel.json`: HSTS, nosniff, frame DENY, a strict referrer policy, and a permissions policy that allows camera and microphone only on the same origin.
 
-## Sync
+## Data, sync and accounts
 
-`syncNow()` runs on sign-in, when the app comes to the foreground, and every 60 s:
-1. push tombstones (soft delete with `deleted = true`)
-2. upsert records changed since `lastSyncAt`
-3. pull rows with `updated_at > lastSyncAt` and merge by newest `updatedAt`
-4. refresh coach comments for shared matches
+### On the device
+Each record is its own entry (`seam2:matches:<id>`, `seam2:sessions:<id>` …) plus one `seam2:core` for settings and sync state (`src/store/recordStorage.ts`). Saving a point writes one match, not everything. Nothing is written before a successful read; a damaged entry is set aside under `seam-damaged:` and the rest still opens. The old single `seam-store-v1` entry is imported once. A second account on the same device gets its own prefix, `seam2@<account>:`.
+
+### Sync (`src/lib/sync.ts`)
+Runs on sign-in, every 60 s, and when the app is opened or left. One sync at a time.
+1. **Pull** rows with `rev` above the last one seen. `rev` is stamped by the database, so device clocks don't matter and a late offline upload is never skipped.
+2. **Push** changed records with the `rev` they were based on (`sync_push`). If the server has a newer one it answers `conflict` and changes nothing; the app merges and tries again.
+3. **Merge** (`src/domain/merge.ts`): the newest edit wins, notes and video parts from both sides are kept, and a losing version with real work in it is kept under *Data & privacy*.
+
+A record the server refuses never blocks the others. Deleted records can be restored for 30 days.
+
+### Video budgets
+Phone video is about 1.2 GB per hour (calculated from the bitrate). Supabase's free tier holds 1 GB for all users together.
+
+| | Free | Plus (no payments yet) |
+|---|---|---|
+| Backups kept | 700 MB | 50 GB |
+| Pieces in transit to the worker | 283 MB | 283 MB |
+
+- Numbers live in the `plans` table. `entitlements` says who has a paid plan; only the secret key can write it. A store or payment webhook would fill it.
+- The upload policy on `storage.objects` enforces the budget. The size isn't known before an upload, so a user can end up one file (50 MB) over.
+- The budget is **per user**: two free users with full backups already exceed the 1 GB project.
+- `cloudCopy: 'keep'` means the user asked for a backup, or shared the match. Everything else is streamed to the worker and deleted as it is read. Older copies nobody asked for make room, but only if this device holds the whole video.
+- `lib/cloud/uploads.ts` has no stored queue. It compares the recordings with the cloud, so it continues after a crash. It waits for Wi-Fi unless the user allows mobile data, and retries with growing waits.
+- "Remove from this device" first checks that every part is in the cloud at the same size.
+- Deleting a recording deletes its video here and in the cloud. If it was deleted on another device, this device keeps its file for 30 days.
+
+### Account
+*Data & privacy* (`src/app/privacy.tsx`) shows sync status, other versions, deleted items, share links and permissions, and can export, erase the device or delete the account. `delete_my_account()` refuses while video is left, because files can only be removed through the Storage API. Signing out affects this device only.
+
+### Release order
+1. Apply the migrations in `supabase/migrations/` first. The new app without them pauses sync with a message; nothing is lost.
+2. Then deploy the web app and build the phone app (`expo-network` is a native module).
+3. Password-reset links need `<web address>/auth` in Supabase's allowed redirect URLs.
+
+### Tests
+`src/lib/__tests__/sync.test.ts` and `cloudVideo.test.ts` run the real migrations on Postgres (PGlite) with several simulated devices. File storage itself is simulated.
 
 ## Platform splits
 
@@ -67,7 +103,7 @@ Platform files use the `.web.ts(x)` suffix and share a typed interface (`compone
 | Module | Kind | What it does |
 |---|---|---|
 | `src/domain/lore.ts` | pure | Ball-change schedule (ITF 7/9), match and career stamps, surfaces, umpire microcopy, daily "from the chair" notes |
-| `src/domain/rating.ts` | pure | Seam rating: Elo weighted by share of games won, opponents rated by the same matches |
+| `src/domain/keepUps.ts` | pure | The keep-ups game on Home: how long each flight lasts and what a tap does |
 | `src/domain/clutch.ts` | pure | Pressure, deuce, tiebreak, set/match points, bounce-back and clutch index |
 | `src/domain/weather.ts` | pure | Open-Meteo URL, response validation (zod), wind/heat read-outs |
 | `src/domain/liveScore.ts` | pure | Lock-screen summary of a match (sets, game, status line, short names) |

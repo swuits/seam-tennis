@@ -24,7 +24,6 @@ export default function TrendsScreen() {
 
   return (
     <Screen
-      eyebrow={`From ${game.used} match${game.used === 1 ? '' : 'es'}`}
       compactTitle="Your game"
       title={
         <>
@@ -32,6 +31,7 @@ export default function TrendsScreen() {
         </>
       }
     >
+      <Text style={t.type.body}>{`From ${game.used} match${game.used === 1 ? '' : 'es'}`}</Text>
       <Section title="Takeaways">
         <Takeaways
           insights={game.insights}

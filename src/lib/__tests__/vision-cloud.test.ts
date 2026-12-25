@@ -16,6 +16,9 @@ jest.mock('@/lib/supabase', () => ({
   }),
 }));
 
+// Loading the real module takes seconds on a cold cache, which counted against the first test using it.
+jest.mock('expo-network', () => ({ NetworkStateType: { CELLULAR: 'CELLULAR' }, getNetworkStateAsync: async () => ({ type: 'WIFI', isConnected: true }) }));
+
 const mockBackup = jest.fn();
 const mockStream = jest.fn(async (o: { from: number; onChunk: (d: number, t: number) => void }) => {
   for (let k = o.from; k < 5; k++) o.onChunk(k + 1, 5);
@@ -144,8 +147,8 @@ describe('automatic analysis and scoring', () => {
     expect(shouldAutoAnalyse(m, { status: 'idle', progress: 0 }, true)).toBe(true);
   });
 
-  test('analyseMatch uploads first, then queues', async () => {
-    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }] }));
+  test('a match you keep a backup of is uploaded first, then queued', async () => {
+    seed(match({ cloudCopy: 'keep', video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }] }));
     mockBackup.mockImplementation(async (_k: string, id: string, segs: { index: number; offset: number; duration: number }[], onProgress: (d: number, n: number) => void) => {
       useAppStore.getState().addMatchSegment(id, { ...segs[0], uri: 'file://a', remotePath: 'u1/m1/seg-0.mov' });
       onProgress(1, 1);
@@ -158,7 +161,7 @@ describe('automatic analysis and scoring', () => {
   });
 
   test('upload failures are shown on the match', async () => {
-    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }] }));
+    seed(match({ cloudCopy: 'keep', video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }] }));
     mockBackup.mockRejectedValue(new Error('Video part 1 is 63 MB, over the 50 MB upload limit.'));
     await expect(analyseMatch('m1')).rejects.toThrow('63 MB');
     expect(useAppStore.getState().vision.m1).toMatchObject({ status: 'error', message: expect.stringContaining('63 MB') });
@@ -258,8 +261,18 @@ describe('long videos (imports) are streamed in chunks', () => {
     expect(useAppStore.getState().vision.m1.status).toBe('queued');
   });
 
-  test('sizes are read per segment: small ones back up, big ones stream', async () => {
-    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }, { index: 1, uri: 'file://huge', offset: 60, duration: 4000 }] }));
+  test('without a backup, every part is streamed, so nothing stays in the cloud', async () => {
+    seed(match({ video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }, { index: 1, uri: 'file://b', offset: 60, duration: 60 }] }));
+    mockInsert.mockResolvedValue({ data: { id: 'all' }, error: null });
+    await analyseMatch('m1');
+    expect(mockBackup).not.toHaveBeenCalled();
+    expect(mockStream).toHaveBeenCalledTimes(2);
+    const row = mockInsert.mock.calls[0][0] as { segments: { ephemeral?: boolean }[] };
+    expect(row.segments.every((s) => s.ephemeral)).toBe(true);
+  });
+
+  test('with a backup, sizes are read per segment: small ones back up, big ones stream', async () => {
+    seed(match({ cloudCopy: 'keep', video: [{ index: 0, uri: 'file://a', offset: 0, duration: 60 }, { index: 1, uri: 'file://huge', offset: 60, duration: 4000 }] }));
     mockBackup.mockImplementation(async (_k: string, id: string, segs: { index: number }[]) => {
       segs.forEach((g) => useAppStore.getState().addMatchSegment(id, { index: g.index, uri: 'file://a', offset: 0, duration: 60, remotePath: 'u1/m1/seg-0.mp4' }));
       return segs.length;

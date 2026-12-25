@@ -49,4 +49,4 @@ export function ExplainLink({ metric }: { metric: MetricId }) {
   );
 }
 
-const styles = StyleSheet.create({ note: { borderRadius: 14, padding: 12, marginBottom: 10 } });
+const styles = StyleSheet.create({ note: { borderRadius: 6, padding: 12, marginBottom: 10 } });

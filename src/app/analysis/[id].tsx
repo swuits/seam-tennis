@@ -54,7 +54,8 @@ export default function MatchAnalysisScreen() {
   const serving = [...rateBar('Deuce side', e.me.serveWon.deuce), ...rateBar('Ad side', e.me.serveWon.ad)];
 
   return (
-    <Screen eyebrow={formatDate(match.createdAt)} title={`Analysis vs ${match.opponentName}`} compactTitle="Analysis">
+    <Screen title={`Analysis vs ${match.opponentName}`} compactTitle="Analysis">
+      <Text style={t.type.body}>{formatDate(match.createdAt)}</Text>
       <Section title="Takeaways">
         <Takeaways
           insights={insights}

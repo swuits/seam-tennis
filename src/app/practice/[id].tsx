@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/Button';
 import { ToggleRow } from '@/components/ui/Controls';
 import { Card, Screen, Section } from '@/components/ui/Screen';
 import { DRILL_TEMPLATES, sessionMinutes, summariseDrill } from '@/domain/practice';
-import { VideoSegment } from '@/domain/types';
+import { Drill, VideoSegment } from '@/domain/types';
 import { parsePracticeCommand } from '@/domain/voice';
-import { buzz, speak } from '@/lib/feedback';
+import { buzz } from '@/lib/feedback';
+import { playSound } from '@/lib/sounds';
 import { useVoiceCommands } from '@/lib/useVoiceCommands';
 import { useAppStore } from '@/store/useAppStore';
-import { useTheme } from '@/theme';
+import { InkTheme, useTheme } from '@/theme';
 import { displayLine } from '@/theme/tokens';
 
 export default function PracticeSessionScreen() {
@@ -32,11 +33,12 @@ export default function PracticeSessionScreen() {
       if (!session || !active) return;
       const tSec = record ? (Date.now() - clockStartMs) / 1000 : undefined;
       useAppStore.getState().recordAttempt(session.id, active.id, ok, tSec);
-      buzz(ok ? 'point' : 'warning');
       const d = useAppStore.getState().sessions[session.id]?.drills.find((x) => x.id === active.id);
       if (d) {
         const s = summariseDrill(d);
-        if (s.total % 10 === 0 && s.rate !== null) speak(`${s.made} of ${s.total}. ${Math.round(s.rate * 100)} percent.`);
+        const milestone = s.total % 10 === 0;
+        playSound(milestone ? 'set' : ok ? 'pointMe' : 'pointOpp');
+        buzz(milestone ? 'game' : ok ? 'point' : 'warning');
       }
     },
     [session, active, record, clockStartMs],
@@ -49,10 +51,6 @@ export default function PracticeSessionScreen() {
       if (cmd.type === 'make') attempt(true);
       else if (cmd.type === 'miss') attempt(false);
       else if (cmd.type === 'undo') useAppStore.getState().undoAttempt(session.id, active.id);
-      else if (cmd.type === 'score') {
-        const s = summariseDrill(active);
-        speak(`${s.made} of ${s.total}`, { force: true });
-      }
     },
     [attempt, session, active],
   );
@@ -78,7 +76,7 @@ export default function PracticeSessionScreen() {
   const big = 120 * t.touchScale;
 
   return (
-    <Screen eyebrow={`${sessionMinutes(session)} min${live ? ' · live' : ''}`} title={session.title} edges={['left', 'right', 'bottom']}>
+    <Screen note={`${sessionMinutes(session)} min${live ? ' so far' : ''}`} title={session.title} edges={['left', 'right', 'bottom']}>
       {live && record ? (
         <Recorder
           ownerId={session.id}
@@ -117,21 +115,9 @@ export default function PracticeSessionScreen() {
       </View>
 
       {active && summary ? (
-        <Card tone="alt" style={{ marginTop: 12, alignItems: 'center' }}>
-          <Text style={t.type.label}>{active.name}</Text>
-          <Text
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={`${summary.made} of ${summary.total}${summary.rate !== null ? `, ${Math.round(summary.rate * 100)} percent` : ''}`}
-            style={{ ...t.fonts.title, fontSize: 84, lineHeight: displayLine(84), letterSpacing: -2, color: t.color.text, fontVariant: ['tabular-nums'] }}
-          >
-            {summary.rate !== null ? `${Math.round(summary.rate * 100)}%` : '—'}
-          </Text>
-          <Text style={t.type.small}>
-            {summary.made} of {summary.total} · best streak {summary.bestStreak}
-            {active.target ? ` · target ${Math.round(active.target * 100)}%` : ''}
-            {summary.recentRate !== null ? ` · last 10: ${Math.round(summary.recentRate * 100)}%` : ''}
-          </Text>
-        </Card>
+        <InkTheme ink="sun">
+          <DrillScore drill={active} summary={summary} />
+        </InkTheme>
       ) : null}
 
       {live && active ? (
@@ -194,10 +180,31 @@ export default function PracticeSessionScreen() {
   );
 }
 
+function DrillScore({ drill, summary }: { drill: Drill; summary: ReturnType<typeof summariseDrill> }) {
+  const t = useTheme();
+  return (
+    <Card style={{ marginTop: 12, alignItems: 'center' }}>
+      <Text style={t.type.label}>{drill.name}</Text>
+      <Text
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={`${summary.made} of ${summary.total}${summary.rate !== null ? `, ${Math.round(summary.rate * 100)} percent` : ''}`}
+        style={{ ...t.fonts.title, fontSize: 84, lineHeight: displayLine(84), letterSpacing: -2, color: t.color.text, fontVariant: ['tabular-nums'] }}
+      >
+        {summary.rate !== null ? `${Math.round(summary.rate * 100)}%` : '—'}
+      </Text>
+      <Text style={t.type.small}>
+        {summary.made} of {summary.total} · best streak {summary.bestStreak}
+        {drill.target ? ` · target ${Math.round(drill.target * 100)}%` : ''}
+        {summary.recentRate !== null ? ` · last 10: ${Math.round(summary.recentRate * 100)}%` : ''}
+      </Text>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  tab: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', maxWidth: '48%' },
+  tab: { borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', maxWidth: '48%' },
   row: { flexDirection: 'row', gap: 12 },
-  big: { flex: 1, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  big: { flex: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   sumRow: { flexDirection: 'row', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
 });

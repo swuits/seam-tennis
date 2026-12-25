@@ -186,10 +186,10 @@ export function VisionCard({ match }: { match: Match }) {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  kpi: { flexGrow: 1, flexBasis: '45%', borderRadius: 16, padding: 12 },
+  kpi: { flexGrow: 1, flexBasis: '45%', borderRadius: 6, padding: 12 },
   legend: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   callRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  badge: { borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3 },
 });

@@ -5,11 +5,12 @@ Accuracy claims need a measurement first: see [AUTOSCORE-ACCURACY.md](AUTOSCORE-
 
 ## Shipped (v0.1 to v0.8)
 
-- Recording, tap and voice scoring, spoken score, stats, momentum, practice, coach links
+- Recording, tap and voice scoring, sound effects, stats, momentum, practice, coach links
 - Seam Vision on the owner's Mac: ball, court, bounce and player tracking, line calls, shot and
   serve speed, placement map, review overlay
 - Auto-scoring from video, and importing a match filmed earlier
-- "Centre Court Editorial" design, Lock Screen score, Seam rating, clutch stats, stamps
+- On-court onboarding: phone placement and a first match point, after an animated opening
+- "Centre Court Editorial" design, Lock Screen score, clutch stats, stamps
 
 ## Now
 
@@ -18,8 +19,6 @@ Accuracy claims need a measurement first: see [AUTOSCORE-ACCURACY.md](AUTOSCORE-
 - **Trustworthy sync.** Edits made offline on two devices must both survive.
 - **Better auto-scoring.** On a TV broadcast, Seam picked the right winner on 60% of points. Reading
   the TV scoreboard is in progress. Phone recordings still need a test against a hand-charted match.
-- **On-court onboarding.** Help a new player place the phone, frame the court and score a first
-  point. Today the app opens straight to Home with no guidance.
 - **Faster review.** Smooth scrubbing, jumps between points, and overlays on coach links.
 
 ## Next

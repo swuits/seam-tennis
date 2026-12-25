@@ -26,8 +26,7 @@ export type MetricId =
   | 'depth'
   | 'misses'
   | 'serveDirection'
-  | 'trend'
-  | 'rating';
+  | 'trend';
 
 export interface MetricInfo {
   name: string;
@@ -65,5 +64,4 @@ export const GLOSSARY: Record<MetricId, MetricInfo> = {
   misses: { name: 'Where you miss', what: 'Whether your misses go long or wide.', how: `Rally balls that landed out. Balls into the net aren’t included. ${VIDEO}` },
   serveDirection: { name: 'Serve direction', what: 'Where your serves go, and how easy they are to predict.', how: `The box is split into thirds: wide, body and T. Only serves that landed in count. ${VIDEO}` },
   trend: { name: 'Trends', what: 'Whether a number is really moving.', how: 'Your latest matches (up to five) against the ones before. Seam measures how much you normally vary from match to match, and only calls a change real when it stands out from that. Imported videos are left out, because Seam doesn’t know when they were played.' },
-  rating: { name: 'Seam rating', what: 'Your level, from your results in Seam.', how: 'An Elo rating based on the share of games you win against each opponent’s rating. Everyone starts at 1,500, so it only compares players inside your own Seam.' },
 };

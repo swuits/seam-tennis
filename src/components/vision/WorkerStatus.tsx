@@ -54,5 +54,5 @@ export function WorkerStatus({ showHelp = true }: { showHelp?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 12, paddingVertical: 7 },
 });

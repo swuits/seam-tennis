@@ -22,7 +22,7 @@ export function SurfacePicker({ value, onChange }: { value: Surface | undefined;
               aria-checked={on}
               accessibilityLabel={`${SURFACES[k].label}. ${SURFACES[k].note}`}
               onPress={() => onChange(on ? undefined : k)}
-              style={[styles.surface, { minHeight: t.minTouch + 28, borderColor: on ? t.color.text : t.color.hairline, backgroundColor: t.color.surface, borderWidth: on ? 2 : 1 }]}
+              style={[styles.surface, { minHeight: t.minTouch + 28, borderColor: on ? t.color.text : t.color.hairline, backgroundColor: t.color.surface, borderWidth: 2 }]}
             >
               <View style={[styles.swatch, { backgroundColor: SURFACES[k].color }]}>
                 <View style={styles.swatchLine} />
@@ -79,7 +79,7 @@ export function FormatPicker({
 
 const styles = StyleSheet.create({
   surfaces: { flexDirection: 'row', gap: 8 },
-  surface: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
+  surface: { flex: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
   swatch: { width: 34, height: 22, borderRadius: 5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   swatchLine: { width: 2, height: '100%', backgroundColor: 'rgba(255,255,255,0.85)' },
 });
