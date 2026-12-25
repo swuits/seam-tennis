@@ -39,6 +39,10 @@ Point times come from one of three sources, best first:
   - `add_shared_comment(token, t, author, body)` is length-checked and rate-limited to 20 per match per minute.
 - **`/api/detect-points`** verifies the caller's JWT, checks with a strict regex that every path is inside the caller's own folder, and downloads *as the user*, so RLS still applies.
 - **`/api/share-video`** is the only place the secret key is used. It looks up one match by token and returns 1-hour signed URLs.
+- **`/api/share-video`** only signs files directly inside the shared match's own folder, because the record it reads can be edited by its owner.
+- **ffmpeg** on the server accepts real video containers only (`ffmpegArgs`), not playlists that could point at other files.
+- **Limits per account** (`20261225090000_abuse_limits.sql`): 4 MB per record, 100 MB per table, 10 waiting and 50 daily analyses, 1,000 comments per match. `src/lib/__tests__/security.test.ts` runs the attacks.
+- **Content Security Policy** (`vercel.json`): the site only runs its own scripts and only talks to Supabase and Open-Meteo. A new outside service must be added there. `npm run build:web` copies the headers to `dist/serve.json`, so the e2e tests run with them.
 - All network input is validated with zod at the boundary, and the client never trusts remote JSON shapes.
 - Security headers are set in `vercel.json`: HSTS, nosniff, frame DENY, a strict referrer policy, and a permissions policy that allows camera and microphone only on the same origin.
 

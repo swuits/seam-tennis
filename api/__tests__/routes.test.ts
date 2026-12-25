@@ -8,7 +8,7 @@ jest.mock('../_lib/deps', () => ({
     decodeAudio: async () => new Float32Array(16000),
   },
   shareDeps: () => ({
-    findShared: async () => ({ segments: [] }),
+    findShared: async () => ({ segments: [], folder: 'u/m' }),
     signUrl: async () => null,
   }),
 }));
