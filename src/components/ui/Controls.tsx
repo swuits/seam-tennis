@@ -85,7 +85,7 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
   useEffect(() => {
     p.value = withSpring(value ? 1 : 0, springs.snappy);
   }, [value, p]);
-  const off = t.isHighContrast || t.isDark ? t.color.border : t.color.textMuted;
+  const off = t.isHighContrast ? t.color.border : t.court ? t.color.surfaceAlt : t.color.textMuted;
   const on = t.color.primary;
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [off, on]) }));
   // The knob always contrasts with its track: dark and high-contrast tracks turn light when on.

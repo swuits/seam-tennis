@@ -67,6 +67,23 @@ test.describe('home', () => {
   });
 });
 
+test('the court you pick colours every tab, and is still there after a reload', async ({ page }) => {
+  await openAsPlayer(page, '/');
+  await page.getByTestId('court-grass').click();
+  const grass = 'rgb(54, 110, 46)';
+  const pageColour = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  for (const tab of ['matches', 'practice', 'profile']) {
+    await page.getByTestId(`tab-${tab}`).click();
+    await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-selected', 'true');
+    // The screen itself, not just the page behind it: whatever is painted at its left edge.
+    await expect
+      .poll(() => page.evaluate(() => document.elementsFromPoint(3, 300).map((el) => getComputedStyle(el).backgroundColor).find((c) => c !== 'rgba(0, 0, 0, 0)')))
+      .toBe(grass);
+  }
+  await page.goto('/settings');
+  await expect.poll(pageColour).toBe(grass);
+});
+
 test.describe('scoring on the court', () => {
   test('the numbers and the ball never get in the way of a tap, however fast', async ({ page }) => {
     await openAsPlayer(page, '/match/live/live?record=0', {}, ['live']);
@@ -124,6 +141,9 @@ test.describe('posters', () => {
 for (const [what, path, settings] of [
   ['clay home', '/', { court: 'clay' }],
   ['grass home', '/', { court: 'grass' }],
+  ['clay profile', '/profile', { court: 'clay' }],
+  ['grass practice', '/practice', { court: 'grass' }],
+  ['night settings', '/settings', { court: 'hard', theme: 'dark' }],
   ['night court', '/', { theme: 'dark' }],
   ['high-contrast court', '/', { highContrast: true }],
   ['scoring', '/match/live/live?record=0', {}],

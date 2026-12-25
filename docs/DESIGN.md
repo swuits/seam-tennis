@@ -1,7 +1,7 @@
 # Seam design system: "Center court and the poster"
 
-Seam has two worlds. While you play, the app **is a tennis court**: the same lines, the same net,
-painted hard blue, clay or grass. When the match is over it becomes **a poster**, printed in flat
+The app **is a tennis court**: pick hard blue, clay or grass on Home and every screen is painted in
+it, accents included. On it lie the things you keep: each match is **a poster**, printed in flat
 loud colours. This document explains the decisions so new screens stay consistent.
 
 | Before | After (light) | After (dark) |
@@ -37,8 +37,11 @@ The five directions this one was picked from are in `design/directions`.
 
 ## The court
 
-- `CourtTheme surface="clay"` repaints every shared component inside it to stand on that court.
-  Home uses the surface you picked (or your last match's); live scoring uses the match's own.
+- `ThemeProvider` paints the whole app in the surface you picked (or your last match's). That colour
+  is also the accent: white fills carry it as their lettering, and headlines use a pale tint of it,
+  because clay lettering on a clay court can't be read.
+- `PaperTheme` is white paper on the court (the tab bar and its menu), with the court's colour as a
+  solid accent. `CourtTheme surface="clay"` is for a match on another surface, such as live scoring.
 - Picking a surface on Home eases the paint over 0.7 s, and your next match starts on it.
 - The tramlines are progress bars: minutes this week on the left, first serves on the right.
 - Dark mode is a night session: the same paint, 42% darker. High contrast is white lines on black.
@@ -97,15 +100,15 @@ and `domain/letterWidths.json`.
 
 ## Tokens (`src/theme/tokens.ts`)
 
-| Token | Light | Use |
+| Token | Value | Use |
 |---|---|---|
-| `bg`, `surface` | `#FFFFFF` | Page |
-| `surfaceAlt` | `#EAF3FB` | Inputs, quiet panels |
-| `text` / `textMuted` | `#141414` / `#51565F` | Ink / secondary text |
-| `accent` | `#E0401F` | The loud half of a two-tone title; large type only |
-| `primary` | `#2343C9` (sun `#FFCF33` at night) | Primary buttons, active tab |
+| `bg` | the court's run-off: hard `#23509F`, clay `#A8441E`, grass `#366E2E` | Every page |
+| `surface`, `surfaceAlt`, `ink` | the court's darkest shade | Inputs, panels, switches that are off |
+| `text` / `textMuted` | white / white with 12% of the court | |
+| `accent` | the court mixed 66% with white | The second half of a two-tone title |
+| `primary` / `onPrimary` | white / the court | Primary buttons, switches that are on |
 | `ball` | `#FFCF33` | The one big action on a screen, always under ink text |
-| `outline` | `#141414` | Edges of inputs, chips and secondary buttons |
+| `me` / `opp` | `#E1F53E` / white | Charts and markers, always with a label |
 | `poster.*` | red `#EE4B2B`, blue `#2343C9`, sky `#A5D4F2`, pink `#F7B7CB`, sun `#FFCF33`, green `#1F7A4D` | Posters, colour blocks |
 | court paint | hard `#2F66C4`, clay `#C2552A`, grass `#468339`, indoor `#6A4FB3`, carpet `#1D7F86` | Inside the lines |
 

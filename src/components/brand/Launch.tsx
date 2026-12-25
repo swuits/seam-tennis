@@ -7,20 +7,16 @@
  * fade under Reduce Motion, when a match is live (someone is waiting to score), and on a page
  * reload in the browser.
  */
-import { usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { createContext, ReactNode, RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { HostInstance, Platform, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { SeamBall } from '@/components/brand/SeamBall';
-import { useCourtSurface } from '@/components/court/useCourtSurface';
-import { needsWelcome } from '@/domain/onboarding';
 import { TURN } from '@/domain/ballGeometry';
 import { buzz } from '@/lib/feedback';
 import { setReveal } from '@/lib/launchClock';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme';
-import { courtPaint } from '@/theme/tokens';
 
 /** The mark inside the native splash image: 160 pt wide, 93.75% of it the mark's box (app.json, generate-icons). */
 const SPLASH_MARK = 150;
@@ -117,12 +113,7 @@ function Opening({ play, target, onLand, onDone }: { play: 'full' | 'quick' | nu
   const { width, height } = useWindowDimensions();
   // Starts on the native splash's own colour (it follows the phone), then eases to the app's theme.
   const splashBg = Platform.OS !== 'web' && osDark ? '#0B0C0E' : '#FFFFFF';
-  const path = usePathname();
-  const surface = useCourtSurface();
-  const fresh = useAppStore(needsWelcome);
-  // Home and the welcome are courts: the cover turns into the court the ball is about to land on.
-  const court = path === '/welcome' || path === '/' ? courtPaint(path === '/' && !fresh ? surface : 'hard', t.mode) : null;
-  const appBg = court?.out ?? t.color.bg;
+  const appBg = t.color.bg;
 
   const angle = useSharedValue(0);
   const x = useSharedValue(0);
@@ -201,7 +192,7 @@ function Opening({ play, target, onLand, onDone }: { play: 'full' | 'quick' | nu
     <View testID="opening" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, coverStyle]} />
       <View style={[StyleSheet.absoluteFill, styles.centre]}>
-        <Animated.View style={[styles.line, { top: height / 2 + SPLASH_MARK * 0.46, backgroundColor: court?.line ?? t.color.text }, lineStyle]} />
+        <Animated.View style={[styles.line, { top: height / 2 + SPLASH_MARK * 0.46, backgroundColor: t.color.text }, lineStyle]} />
         <Animated.View style={ballStyle}>
           <SeamBall size={SPLASH_MARK} angle={angle} />
         </Animated.View>

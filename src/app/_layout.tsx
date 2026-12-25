@@ -32,6 +32,12 @@ function Navigator() {
         : ("default" as const),
     fullScreenGestureEnabled: true,
   };
+  // In a browser the page shows past the app's edges when you overscroll, and tints its toolbar.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    document.body.style.backgroundColor = t.color.bg;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t.color.bg);
+  }, [t.color.bg]);
   return (
     <>
       <StatusBar style={t.isDark ? "light" : "dark"} />

@@ -54,10 +54,10 @@ Accessibility was part of the design from the start:
 
 ## Design
 
-While you play, Seam is a tennis court. When you're done, it's a poster.
+The app is a tennis court, and every match is a poster.
 
-- **The court is the interface.** Home is a court in hard blue, clay or grass, and each box goes
-  somewhere. In a match, tap the half of the player who won the point. The ball flies to the next
+- **The court is the interface.** Pick hard blue, clay or grass, and the whole app is painted in it.
+  Home is a court, and each box goes somewhere. In a match, tap the half of the player who won the point. The ball flies to the next
   server and the net says what the point means ("Break point, Sam").
 - **Every match prints its own poster,** with colours and a picture from its surface. They hang on
   your wall, and you can share them as a picture.

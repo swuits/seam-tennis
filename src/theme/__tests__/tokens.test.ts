@@ -1,4 +1,4 @@
-import { courtPaint, courtPalette, CourtSurface, dark, highContrast, light, Mode, Palette, poster } from '../tokens';
+import { courtPaint, courtPalette, CourtSurface, highContrast, light, Mode, Palette, paperPalette, poster } from '../tokens';
 
 const luminance = (hex: string): number => {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -20,9 +20,9 @@ const PAIRS: [keyof Palette, keyof Palette][] = [
 ];
 const palettes: [string, Palette, number][] = [
   ['light', light, 4.5],
-  ['dark', dark, 4.5],
   ['high contrast', highContrast, 7],
   ...SURFACES.flatMap((s) => (['light', 'dark'] as Mode[]).map((m): [string, Palette, number] => [`${s} court, ${m}`, courtPalette(s, m), 4.5])),
+  ...SURFACES.map((s): [string, Palette, number] => [`paper on ${s}`, paperPalette(s, 'light'), 4.5]),
 ];
 
 test.each(palettes)('%s: every text colour is readable on every background it is used on', (_name, p, least) => {
@@ -38,6 +38,12 @@ test.each(SURFACES)('%s: white writing reads on every shade of the court, by day
     const c = courtPaint(s, mode);
     for (const shade of [c.in, c.out, c.deep]) expect(ratio(c.line, shade)).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test.each(SURFACES)('%s: the accent is the court you picked', (s) => {
+  const c = courtPaint(s, 'light');
+  expect(courtPalette(s, 'light')).toMatchObject({ bg: c.out, onPrimary: c.out });
+  expect(paperPalette(s, 'light')).toMatchObject({ primary: c.out, accent: c.in });
 });
 
 test('posters: titles and rival cards read on their inks', () => {

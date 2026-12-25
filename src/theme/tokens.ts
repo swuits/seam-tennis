@@ -2,10 +2,10 @@
  * Seam design tokens: "Center court and the poster".
  *
  * Two worlds, one set of colours.
- *   The court. Home, scoring and the welcome are painted like the surface you play on, with
- *   white lines and white type. `courtPalette` repaints every shared component to match.
- *   The poster. Everything after the match sits on white (or black at night) with flat, loud
- *   poster colours: red, blue, sky, pink, sun, green.
+ *   The court. Every screen is painted in the surface you picked on Home, with white lines and
+ *   white type, and that colour is the accent too. `courtPalette` makes it.
+ *   The poster. Matches and highlights are printed on it in flat, loud poster colours: red, blue,
+ *   sky, pink, sun, green.
  * Corners are nearly square and nothing floats: no hairline cards, no soft shadows.
  *
  * Contrast is checked in __tests__/tokens.test.ts: 4.5:1 for text everywhere, 7:1 in the
@@ -79,6 +79,7 @@ export const poster = {
   white: "#FFFFFF",
 } as const;
 
+/** Ink on white paper: the base the other palettes change. */
 export const light: Palette = {
   bg: "#FFFFFF",
   surface: "#FFFFFF",
@@ -113,42 +114,6 @@ export const light: Palette = {
   scrim: "rgba(20,20,20,0.45)",
   shadow: "rgba(20,20,20,0.12)",
   chrome: "rgba(255,255,255,0.94)",
-};
-
-export const dark: Palette = {
-  bg: "#101216",
-  surface: "#171A20",
-  surfaceAlt: "#1F242C",
-  border: "#343B46",
-  hairline: "#343B46",
-  text: "#F7F7F4",
-  textMuted: "#B2B8C2",
-  textFaint: "#6B717A",
-  accent: "#FF7A5C",
-  primary: poster.sun,
-  onPrimary: INK,
-  primaryLip: "#B98B00",
-  selected: "#F7F7F4",
-  onSelected: "#101216",
-  outline: "#8D95A1",
-  ink: "#17397A",
-  onInk: "#FFFFFF",
-  inkAccent: BALL,
-  boardTile: "#2B5096",
-  ball: poster.sun,
-  onBall: INK,
-  ballLip: "#B98B00",
-  me: poster.sun,
-  onMe: INK,
-  opp: poster.sky,
-  onOpp: INK,
-  danger: "#FF9384",
-  success: "#7BD3A0",
-  recording: "#FF5A4E",
-  focus: poster.sun,
-  scrim: "rgba(0,0,0,0.65)",
-  shadow: "rgba(0,0,0,0.5)",
-  chrome: "rgba(31,36,44,0.95)",
 };
 
 export const highContrast: Palette = {
@@ -249,10 +214,12 @@ export function courtPalette(surface: CourtSurface, mode: Mode): Palette {
     text: "#FFFFFF",
     textMuted: mix("#FFFFFF", c.out, 0.12),
     textFaint: mix("#FFFFFF", c.out, 0.4),
-    accent: BALL,
-    primary: poster.sun,
-    onPrimary: INK,
-    primaryLip: "#B98B00",
+    // The accent is the court's own colour: a pale tint where it is lettering on the court,
+    // and turned inside out (white, with the court's colour written on it) where it is a fill.
+    accent: mix(c.in, "#FFFFFF", 0.66),
+    primary: "#FFFFFF",
+    onPrimary: c.out,
+    primaryLip: mix(c.in, "#FFFFFF", 0.5),
     selected: "#FFFFFF",
     onSelected: c.deep,
     outline: "#FFFFFF",
@@ -267,6 +234,13 @@ export function courtPalette(surface: CourtSurface, mode: Mode): Palette {
     focus: BALL,
     chrome: c.deep,
   };
+}
+
+/** White paper lying on the court (the tab bar and its menu), with the court's colour as its accent. */
+export function paperPalette(surface: CourtSurface, mode: Mode): Palette {
+  if (mode !== "light") return courtPalette(surface, mode);
+  const c = courtPaint(surface, mode);
+  return { ...light, surfaceAlt: mix("#FFFFFF", c.in, 0.12), primary: c.out, primaryLip: c.deep, accent: c.in };
 }
 
 /** Components printed in ink on a flat block of sun, sky or pink. The same by day and by night. */

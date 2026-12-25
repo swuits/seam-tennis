@@ -30,7 +30,8 @@ import { PlacementView } from '@/features/welcome/PlacementView';
 import { announceScore, buzz } from '@/lib/feedback';
 import { playSound } from '@/lib/sounds';
 import { useAppStore } from '@/store/useAppStore';
-import { CourtTheme, useTheme } from '@/theme';
+import { useCourtSurface } from '@/components/court/useCourtSurface';
+import { useTheme } from '@/theme';
 import { Enter } from '@/components/ui/Enter';
 import { arrivals, pageOut, springs } from '@/theme/motion';
 
@@ -40,18 +41,19 @@ const GUTTER = 24;
 const MAX_WIDTH = 480;
 const BAR = 60;
 
-/** New here: the club's hard court, until you play on something else. */
+/** New here: the club's hard court, until you pick or play on something else. */
 export default function Welcome() {
   return (
-    <CourtTheme surface="hard">
+    <>
       <StatusBar style="light" />
       <Steps />
-    </CourtTheme>
+    </>
   );
 }
 
 function Steps() {
   const t = useTheme();
+  const surface = useCourtSurface();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { landed } = useLaunch();
@@ -116,7 +118,7 @@ function Steps() {
   return (
     <View style={{ flex: 1, backgroundColor: t.color.bg }}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, courtStyle]}>
-        <CourtBackdrop plan={hello} surface="hard" net={false} />
+        <CourtBackdrop plan={hello} surface={surface} net={false} />
       </Animated.View>
       <Animated.View pointerEvents="none" style={[styles.track, { top: trackY + SMALL / 2 - 2, width: inner - lead, left: (width - inner) / 2 + lead, backgroundColor: t.color.hairline }, trackStyle]}>
         <Animated.View style={[styles.done, { backgroundColor: t.color.text }, doneStyle]} />
@@ -243,6 +245,7 @@ function Placement({ width, onNext }: { width: number; onNext: () => void }) {
 
 function FirstPoint({ me, onWin, onMatch, onHome }: { me: string; onWin: () => void; onMatch: () => void; onHome: () => void }) {
   const t = useTheme();
+  const surface = useCourtSurface();
   const [points, setPoints] = useState<Point[]>(matchPoint);
   const start = useMemo(() => matchPoint().length, []);
   const state = useMemo(() => replay(PRACTICE_FORMAT, PRACTICE_FIRST_SERVER, points).state, [points]);
@@ -286,7 +289,7 @@ function FirstPoint({ me, onWin, onMatch, onHome }: { me: string; onWin: () => v
         state={state}
         format={PRACTICE_FORMAT}
         names={names}
-        surface="hard"
+        surface={surface}
         played={points.length}
         detailed={false}
         onPoint={score}

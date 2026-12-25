@@ -21,6 +21,8 @@ test.describe('a new player', () => {
     await page.getByTestId('welcome-placed').click();
 
     const board = page.getByTestId('scoreboard');
+    // The name step's own scoreboard has faded out with its page.
+    await expect(board).toHaveCount(1);
     await expect(board).toHaveAttribute('aria-label', /Game score 40 30/);
     await page.getByTestId('point-opp').click();
     await expect(board).toHaveAttribute('aria-label', /Deuce/i);

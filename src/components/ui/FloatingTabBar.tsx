@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { buzz } from '@/lib/feedback';
-import { useTheme } from '@/theme';
+import { PaperTheme, useTheme } from '@/theme';
 import { springs } from '@/theme/motion';
 import { useScrollChrome } from './ScrollChrome';
 
@@ -34,7 +34,17 @@ const MENU: { label: string; detail: string; icon: IconName; href: string; testI
   { label: 'Import a recording', detail: 'Pick a video, Seam keeps the score', icon: 'film', href: '/match/import', testID: 'menu-import' },
 ];
 
-export function FloatingTabBar({ state, descriptors, navigateToTab, insets, meta }: BottomTabBarProps & { meta: Record<string, TabMeta> }) {
+type Props = BottomTabBarProps & { meta: Record<string, TabMeta> };
+
+export function FloatingTabBar(props: Props) {
+  return (
+    <PaperTheme>
+      <Bar {...props} />
+    </PaperTheme>
+  );
+}
+
+function Bar({ state, descriptors, navigateToTab, insets, meta }: Props) {
   const t = useTheme();
   const chrome = useScrollChrome();
   const [open, setOpen] = useState(false);

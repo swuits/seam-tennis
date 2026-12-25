@@ -1,16 +1,17 @@
 import { createContext, ReactNode, useContext, useMemo } from "react";
 import { TextStyle, useColorScheme } from "react-native";
+import { useCourtSurface } from "@/components/court/useCourtSurface";
 import { useAppStore } from "@/store/useAppStore";
 import {
   CourtPaint,
   courtPaint,
   courtPalette,
   CourtSurface,
-  dark,
   fonts,
   highContrast,
   inkPalette,
   light,
+  paperPalette,
   MIN_TOUCH,
   Mode,
   Palette,
@@ -23,7 +24,7 @@ import {
 export interface Theme {
   color: Palette;
   mode: Mode;
-  /** Set on screens that are a court: what it is painted with. */
+  /** What the court is painted with; null on paper and ink blocks laid over it. */
   court: CourtPaint | null;
   isDark: boolean;
   isHighContrast: boolean;
@@ -138,8 +139,10 @@ const ThemeContext = createContext<Theme>(
   build(light, "light", false, false),
 );
 
+/** The whole app is painted in the surface picked on Home. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const scheme = useColorScheme();
+  const surface = useCourtSurface();
   const {
     theme,
     highContrast: hc,
@@ -150,8 +153,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const isDark =
       theme === "dark" || (theme === "system" && scheme === "dark");
     const mode: Mode = hc ? "highContrast" : isDark ? "dark" : "light";
-    return build({ light, dark, highContrast }[mode], mode, largeButtons, reduceMotion);
-  }, [scheme, theme, hc, largeButtons, reduceMotion]);
+    return build(courtPalette(surface, mode), mode, largeButtons, reduceMotion, courtPaint(surface, mode));
+  }, [surface, scheme, theme, hc, largeButtons, reduceMotion]);
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );
@@ -183,7 +186,20 @@ export function InkTheme({
   );
 }
 
-/** Repaints everything inside it to stand on a court: same components, the court's colours. */
+/** White paper on the court: the tab bar and its menu. */
+export function PaperTheme({ children }: { children: ReactNode }) {
+  const { mode, touchScale, reduceMotion, court } = useTheme();
+  const surface = useCourtSurface();
+  const value = useMemo(
+    () => build(paperPalette(surface, mode), mode, touchScale > 1, reduceMotion, mode === "light" ? null : court),
+    [surface, mode, touchScale, reduceMotion, court],
+  );
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
+}
+
+/** Repaints everything inside it to stand on a court: for a match on another surface than yours. */
 export function CourtTheme({
   surface,
   children,
