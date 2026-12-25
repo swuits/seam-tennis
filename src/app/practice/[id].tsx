@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Recorder } from '@/components/recorder/Recorder';
 import { Button } from '@/components/ui/Button';
@@ -22,7 +22,8 @@ export default function PracticeSessionScreen() {
   const [activeId, setActiveId] = useState<string | null>(session?.drills[0]?.id ?? null);
   const [record, setRecord] = useState(false);
   const live = Boolean(session && !session.endedAt);
-  const clockStartMs = useMemo(() => session?.clockStartMs ?? Date.now(), [session?.clockStartMs]);
+  const [openedMs] = useState(() => Date.now());
+  const clockStartMs = session?.clockStartMs ?? openedMs;
 
   const active = session?.drills.find((d) => d.id === activeId) ?? session?.drills[0];
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LayoutChangeEvent, Text, View } from 'react-native';
 import Svg, { Line, Path, Rect } from 'react-native-svg';
+import { ExplainLink } from '@/components/analytics/Explain';
 import { useTheme } from '@/theme';
 
 interface Props {
@@ -39,25 +40,28 @@ export function MomentumChart({ momentum, names, setBreaks = [], height = 140 }:
   )} points. Final point difference: ${final > 0 ? `${names.me} plus ${final}` : final < 0 ? `${names.opp} plus ${-final}` : 'level'}.`;
 
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={summary} onLayout={onLayout}>
-      {width > 0 ? (
-        <Svg width={width} height={height}>
-          <Rect x={0} y={0} width={width} height={height / 2} fill={t.color.me} opacity={0.12} />
-          <Rect x={0} y={height / 2} width={width} height={height / 2} fill={t.color.opp} opacity={0.06} />
-          <Line x1={0} x2={width} y1={height / 2} y2={height / 2} stroke={t.color.border} strokeWidth={1} />
-          {setBreaks.map((i) => (
-            <Line key={i} x1={x(i)} x2={x(i)} y1={0} y2={height} stroke={t.color.textMuted} strokeDasharray="3 4" strokeWidth={1} />
-          ))}
-          <Path d={area} fill={t.color.me} opacity={0.55} />
-          <Path d={line} stroke={t.color.text} strokeWidth={2.2} fill="none" strokeLinejoin="round" />
-        </Svg>
-      ) : (
-        <View style={{ height }} />
-      )}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-        <Text style={[t.type.small, { color: t.color.text }]}>▲ {names.me} ahead</Text>
-        <Text style={[t.type.small, { color: t.color.text }]}>▼ {names.opp} ahead</Text>
+    <View>
+      <View accessible accessibilityRole="image" accessibilityLabel={summary} onLayout={onLayout}>
+        {width > 0 ? (
+          <Svg width={width} height={height}>
+            <Rect x={0} y={0} width={width} height={height / 2} fill={t.color.me} opacity={0.12} />
+            <Rect x={0} y={height / 2} width={width} height={height / 2} fill={t.color.opp} opacity={0.06} />
+            <Line x1={0} x2={width} y1={height / 2} y2={height / 2} stroke={t.color.border} strokeWidth={1} />
+            {setBreaks.map((i) => (
+              <Line key={i} x1={x(i)} x2={x(i)} y1={0} y2={height} stroke={t.color.textMuted} strokeDasharray="3 4" strokeWidth={1} />
+            ))}
+            <Path d={area} fill={t.color.me} opacity={0.55} />
+            <Path d={line} stroke={t.color.text} strokeWidth={2.2} fill="none" strokeLinejoin="round" />
+          </Svg>
+        ) : (
+          <View style={{ height }} />
+        )}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+          <Text style={[t.type.small, { color: t.color.text }]}>▲ {names.me} ahead</Text>
+          <Text style={[t.type.small, { color: t.color.text }]}>▼ {names.opp} ahead</Text>
+        </View>
       </View>
+      <ExplainLink metric="momentum" />
     </View>
   );
 }

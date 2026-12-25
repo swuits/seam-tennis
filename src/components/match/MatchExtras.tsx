@@ -72,7 +72,7 @@ export function ClutchCard({ c }: { c: ClutchStats }) {
           <Eyebrow>Clutch index</Eyebrow>
           <Numeral value={idx === null ? '—' : `${idx > 0 ? '+' : ''}${idx}`} unit={idx === null ? '' : ' pts'} size={40} />
         </View>
-        <Text style={[t.type.small, { flex: 1.4 }]}>{describeClutch(idx)}</Text>
+        <Text style={[t.type.small, { flex: 1.4 }]}>{describeClutch(idx, c.verdict)}</Text>
       </View>
       <View style={{ marginTop: 8 }}>
         <Rows>

@@ -3,7 +3,7 @@ import { compass, conditionsLine, heatNote, parseWeather, sky, weatherUrl, windN
 import { DEFAULT_FORMAT, Point, Side } from '@/domain/types';
 
 const pts = (seq: string): Point[] => [...seq].map((c, i) => ({ id: `p${i}`, winner: (c === 'm' ? 'me' : 'opp') as Side }));
-const base = { format: DEFAULT_FORMAT, firstServer: 'me' as Side, myName: 'Austin', opponentName: 'Carlos Alcaraz Garfia' };
+const base = { format: DEFAULT_FORMAT, firstServer: 'me' as Side, myName: 'Sam', opponentName: 'Carlos Alcaraz Garfia' };
 
 describe('weather', () => {
   const sample = { current: { time: '2026-12-23T15:00', temperature_2m: 17.6, relative_humidity_2m: 61, weather_code: 2, wind_speed_10m: 21.4, wind_direction_10m: 225, wind_gusts_10m: 38 } };
@@ -39,7 +39,7 @@ describe('weather', () => {
 
 describe('live score summary', () => {
   test('start of match', () => {
-    expect(liveScoreProps({ ...base, points: [] })).toEqual({ me: 'Austin', opp: 'Carlos G.', sets: '0-0', game: '0-0', meServing: true, status: 'Set 1' });
+    expect(liveScoreProps({ ...base, points: [] })).toEqual({ me: 'Sam', opp: 'Carlos G.', sets: '0-0', game: '0-0', meServing: true, status: 'Set 1' });
   });
 
   test('deuce, break point, set point and finished', () => {

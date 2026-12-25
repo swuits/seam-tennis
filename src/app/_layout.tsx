@@ -54,6 +54,8 @@ function Navigator() {
         />
         <Stack.Screen name="match/[id]/index" options={{ title: "Match" }} />
         <Stack.Screen name="match/[id]/review" options={{ title: "Review" }} />
+        <Stack.Screen name="analysis/[id]" options={{ title: "Analysis" }} />
+        <Stack.Screen name="trends" options={{ title: "Your game" }} />
         <Stack.Screen name="practice/[id]" options={{ title: "Practice" }} />
         <Stack.Screen
           name="opponent/[id]"

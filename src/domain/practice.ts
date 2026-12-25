@@ -25,6 +25,7 @@ export const DRILL_TEMPLATES: DrillTemplate[] = [
   { name: 'Approach + volley', kind: 'volley', target: 0.7, description: 'Approach shot then put the volley away.' },
   { name: 'Overheads', kind: 'overhead', target: 0.8, description: 'Smash lobs fed from the baseline.' },
   { name: 'Rally to 20', kind: 'rally', target: 0.5, description: 'Count rallies that reach 20 balls.' },
+  { name: 'Pressure games', kind: 'custom', target: 0.5, description: 'Start every game at 30–40 on your serve. Make = you hold.' },
 ];
 
 export function drillFromTemplate(t: DrillTemplate, id: string): Drill {
