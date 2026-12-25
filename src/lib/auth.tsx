@@ -1,6 +1,6 @@
 import { Session } from '@supabase/supabase-js';
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { supabase } from './supabase';
+import { supabase, webBaseUrl } from './supabase';
 
 interface AuthValue {
   session: Session | null;
@@ -9,6 +9,9 @@ interface AuthValue {
   signUp: (email: string, password: string, displayName: string) => Promise<'signedIn' | 'confirmEmail'>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  /** True after opening a password-reset link: ask for a new password. */
+  recovering: boolean;
+  setPassword: (password: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -23,6 +26,7 @@ const friendly = (message: string): string => {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const [loading, setLoading] = useState(Boolean(supabase));
 
   useEffect(() => {
@@ -31,7 +35,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .getSession()
       .then(({ data }) => setSession(data.session))
       .finally(() => setLoading(false));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next);
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -57,15 +64,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return data.session ? 'signedIn' : 'confirmEmail';
       },
       signOut: async () => {
-        const { error } = await client().auth.signOut();
+        // Only this device: signing out of the phone must not sign out the iPad. Works offline too.
+        const { error } = await client().auth.signOut({ scope: 'local' });
         if (error) throw new Error(friendly(error.message));
       },
       resetPassword: async (email) => {
-        const { error } = await client().auth.resetPasswordForEmail(email.trim());
+        const { error } = await client().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${webBaseUrl()}/auth` });
         if (error) throw new Error(friendly(error.message));
       },
+      recovering,
+      setPassword: async (password) => {
+        const { error } = await client().auth.updateUser({ password });
+        if (error) throw new Error(friendly(error.message));
+        setRecovering(false);
+      },
     };
-  }, [session, loading]);
+  }, [session, loading, recovering]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

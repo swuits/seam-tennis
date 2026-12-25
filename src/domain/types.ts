@@ -72,7 +72,11 @@ export interface Opponent {
   id: string;
   name: string;
   createdAt: string;
+  updatedAt?: string;
 }
+
+/** Your choice about a cloud backup of the video: keep one, or don't. Unset: never asked. */
+export type CloudCopy = 'keep' | 'none';
 
 export interface VideoSegment {
   /** Index in the recording, 0-based. */
@@ -87,6 +91,8 @@ export interface VideoSegment {
   fps?: number;
   /** Storage path in Supabase once uploaded. */
   remotePath?: string;
+  /** When `remotePath` was last set or cleared, so sync knows which device is right. */
+  cloudAt?: string;
 }
 
 export interface Comment {
@@ -115,6 +121,9 @@ export interface Match {
   video: VideoSegment[];
   comments: Comment[];
   shareToken?: string;
+  /** Share links switched off; sync never brings them back. */
+  revokedTokens?: string[];
+  cloudCopy?: CloudCopy;
   /** Epoch ms of t=0 on the recording clock; persisted so a restart mid-match keeps timestamps aligned. */
   clockStartMs?: number;
   /** Weather on court when the match started (Open-Meteo), if location was allowed. */
@@ -161,6 +170,7 @@ export interface PracticeSession {
   video: VideoSegment[];
   updatedAt: string;
   clockStartMs?: number;
+  cloudCopy?: CloudCopy;
 }
 
 export interface Goals {

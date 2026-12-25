@@ -245,6 +245,23 @@ export default function Profile() {
       </Section>
 
       <Section title="App">
+        <View style={{ gap: 10, marginBottom: 10 }}>
+          <Button
+            label="Player profile & rackets"
+            variant="secondary"
+            onPress={() => router.push("/player")}
+          />
+          <Button
+            label="Video storage"
+            variant="secondary"
+            onPress={() => router.push("/storage")}
+          />
+          <Button
+            label="Data & privacy"
+            variant="secondary"
+            onPress={() => router.push("/privacy")}
+          />
+        </View>
         <Button
           label="Settings & accessibility"
           variant="secondary"
