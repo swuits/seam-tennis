@@ -97,12 +97,14 @@ export const shareDeps = (): ShareDeps => {
     findShared: async (token) => {
       const { data, error } = await admin.from('matches').select('id,user_id,data').eq('share_token', token).eq('deleted', false).maybeSingle();
       if (error || !data) return null;
-      const video = (data.data as { video?: unknown }).video;
-      return { folder: `${data.user_id}/${data.id}`, segments: Array.isArray(video) ? (video as { index: number; offset: number; duration?: number; remotePath?: string }[]) : [] };
+      const { video, coachCopy } = data.data as { video?: unknown; coachCopy?: unknown };
+      return { folder: `${data.user_id}/${data.id}`, segments: Array.isArray(video) ? (video as { index: number; offset: number; duration?: number; remotePath?: string }[]) : [], coachCopy };
     },
-    signUrl: async (path, expires) => {
-      const { data } = await admin.storage.from('videos').createSignedUrl(path, expires);
-      return data?.signedUrl ?? null;
+    signUrls: async (paths, expires) => {
+      const { data, error } = await admin.storage.from('videos').createSignedUrls(paths, expires);
+      if (error || !data) throw new Error(error?.message ?? 'Could not sign the video.');
+      const byPath = new Map(data.map((d) => [d.path, d.error ? null : d.signedUrl]));
+      return paths.map((p) => byPath.get(p) ?? null);
     },
   };
 };

@@ -13,6 +13,12 @@ test('sameJson ignores key order and undefined, but not array order', () => {
   expect(sameJson(null, {})).toBe(false);
 });
 
+test('a small copy made for coaches survives a merge, and stays gone once removed', () => {
+  const copy = [{ offset: 9, duration: 7.5 }];
+  expect(mergeMatch(match({ updatedAt: '2' }), match({ coachCopy: copy })).coachCopy).toEqual(copy);
+  expect(mergeMatch(match({ updatedAt: '2', coachCopy: [] }), match({ coachCopy: copy })).coachCopy).toEqual([]);
+});
+
 describe('mergeVideo', () => {
   test('keeps every part and plays the local file', () => {
     const out = mergeVideo([seg(1), seg(0)], [seg(0, { uri: 'other-phone', duration: 60 }), seg(2)]);

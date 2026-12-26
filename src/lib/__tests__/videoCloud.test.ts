@@ -119,6 +119,17 @@ describe('share links', () => {
     expect(again).toBe(url);
   });
 
+  test('asks for a backup, except when the recording is too big to upload', async () => {
+    const video = [{ index: 0, uri: 'file:///a.mp4', offset: 0 }];
+    const small = seedMatch({ video });
+    await createShareLink(small);
+    expect(useAppStore.getState().matches[small.id].cloudCopy).toBe('keep');
+    const big = seedMatch({ video });
+    await createShareLink(big, { backup: false });
+    expect(useAppStore.getState().matches[big.id]).toMatchObject({ shareToken: expect.any(String) });
+    expect(useAppStore.getState().matches[big.id].cloudCopy).toBeUndefined();
+  });
+
   test('signed playback URLs', async () => {
     expect(await signedUrl('a/b')).toBe('https://signed/a/b');
   });

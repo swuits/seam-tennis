@@ -73,12 +73,15 @@ export function NotesPanel({
   onAdd,
   onJump,
   defaultAuthor,
+  label,
 }: {
   comments: Comment[];
   time: number;
   onAdd: (body: string, author: string) => Promise<void> | void;
   onJump: (t: number) => void;
   defaultAuthor: string;
+  /** Names the point a moment belongs to. */
+  label?: (t: number) => string | null;
 }) {
   const t = useTheme();
   const [body, setBody] = useState('');
@@ -107,20 +110,23 @@ export function NotesPanel({
     <Card>
       <Text style={t.type.heading}>Notes on moments</Text>
       {comments.length === 0 ? <Text style={[t.type.small, { marginVertical: 6 }]}>No notes yet. Pause on a moment and add one.</Text> : null}
-      {comments.map((c) => (
+      {comments.map((c) => {
+        const where = [formatClock(c.t), label?.(c.t)].filter(Boolean).join(' · ');
+        return (
         <Pressable
           key={c.id}
           accessibilityRole="button"
-          accessibilityLabel={`${c.author} at ${formatClock(c.t)}: ${c.body}. Jump to this moment.`}
+          accessibilityLabel={`${c.author} at ${where}: ${c.body}. Jump to this moment.`}
           onPress={() => onJump(c.t)}
           style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.color.border, minHeight: t.minTouch }}
         >
           <Text style={t.type.label}>
-            {formatClock(c.t)} · {c.author}
+            {where} · {c.author}
           </Text>
           <Text style={t.type.body}>{c.body}</Text>
         </Pressable>
-      ))}
+        );
+      })}
       <View style={{ marginTop: 12 }}>
         <Field label="Your name" value={author} onChangeText={setAuthor} maxLength={60} />
         <Field label={`Note at ${formatClock(time)}`} value={body} onChangeText={setBody} multiline maxLength={1000} error={error} placeholder="e.g. Toss drifting right on this serve" />

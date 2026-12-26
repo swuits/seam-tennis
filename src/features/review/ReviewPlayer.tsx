@@ -1,20 +1,28 @@
-import { VideoView } from 'expo-video';
-import { useEffect, useMemo, useState } from 'react';
+import { VideoPlayer, VideoView } from 'expo-video';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Scoreboard } from '@/components/match/Scoreboard';
-import { VisionOverlay } from '@/components/vision/VisionOverlay';
-import { useAppStore } from '@/store/useAppStore';
+import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Controls';
+import { REASON_LABEL } from '@/domain/exportPlan';
+import { findHighlights } from '@/domain/highlights';
+import { buildMoments, neighbour, predictNext } from '@/domain/playback';
 import { initialState, replay } from '@/domain/scoring';
 import { Match, Point, VideoSegment } from '@/domain/types';
-import { buildReel, formatClock, reelPosition } from '@/domain/video';
+import { buildReel, formatClock, reelDuration, reelPosition, totalDuration } from '@/domain/video';
+import { VisionResult } from '@/domain/vision';
 import { useTheme } from '@/theme';
+import { stageId } from './frameReady';
+import { Layers, ReviewOverlay } from './ReviewOverlay';
+import { Timeline } from './Timeline';
 import { useSegmentPlayer } from './useSegmentPlayer';
+import { useVision } from './useVision';
 
-type Filter = 'all' | 'myWinners' | 'pressure' | 'long' | 'lost';
+type Filter = 'all' | 'highlights' | 'myWinners' | 'pressure' | 'long' | 'lost';
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All points' },
+  { value: 'highlights', label: 'Highlights' },
   { value: 'myWinners', label: 'My winners & aces' },
   { value: 'pressure', label: 'Break / set points' },
   { value: 'long', label: 'Long rallies' },
@@ -23,34 +31,63 @@ const FILTERS: { value: Filter; label: string }[] = [
 
 const RATES = [0.25, 0.5, 1, 2];
 const FRAME = 1 / 30;
+/** Jumps land this long before the point. Same as the reel's lead-in, so one preload serves both. */
+const LEAD_SEC = 1;
+/** Shot jumps show the swing, not just the contact. */
+const SHOT_LEAD_SEC = 0.3;
+/** Pressing "previous" this soon after a moment goes to the one before it. */
+const BACK_GRACE_SEC = 1.5;
+
+const LAYERS: { key: keyof Layers; label: string }[] = [
+  { key: 'trail', label: 'Ball trail' },
+  { key: 'bounces', label: 'Bounces' },
+  { key: 'court', label: 'Court lines' },
+];
 
 interface Props {
   match: Match;
   segments: VideoSegment[];
   startAt?: number;
+  /** Analysis that came with a share link; without it, this device's own is used. */
+  sharedVision?: VisionResult;
   onTime?: (t: number) => void;
   /** Exposes seek / pause so side panels can control playback. */
   onReady?: (api: { seek: (t: number) => void; pause: () => void }) => void;
 }
 
-export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: Props) {
+/**
+ * Must never re-render: expo-video's web view writes `src` again on each render, and once a player
+ * has changed video that restarts it from the beginning. Hence memo, and only the player as a prop.
+ */
+const StageVideo = memo(function StageVideo({ player }: { player: VideoPlayer }) {
+  return <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} allowsPictureInPicture />;
+});
+
+export function ReviewPlayer({ match, segments, startAt = 0, sharedVision, onTime, onReady }: Props) {
   const t = useTheme();
-  const { player, time, seek, error, isPlaying } = useSegmentPlayer(segments, startAt, match.id);
+  const video = useSegmentPlayer(segments, startAt, match.id);
+  const { players, active, time, now, seek, setUpcoming, play, pause, setRate: applyRate, setScrubbing, error, isPlaying } = video;
+  const vision = useVision(match.id, sharedVision);
   const [filter, setFilter] = useState<Filter>('all');
   const [skipDead, setSkipDead] = useState(true);
   const [rate, setRate] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [stage, setStage] = useState({ w: 0, h: 0 });
-  const [showCourt, setShowCourt] = useState(true);
-  const hasVision = useAppStore((s) => Boolean(s.vision[match.id]?.result));
+  const [layers, setLayers] = useState<Layers>({ trail: true, bounces: true, court: false });
+  const dragging = useRef(false);
+  const resumeAfterDrag = useRef(false);
 
   const r = useMemo(() => replay(match.format, match.firstServer, match.points), [match]);
   const names = { me: match.myName, opp: match.opponentName };
+
+  const highlights = useMemo(() => new Map(findHighlights(match).map((h) => [h.pointIndex, h])), [match]);
 
   const keep = useMemo(() => {
     const ctx = r.contexts;
     return (p: Point, i: number): boolean => {
       switch (filter) {
+        case 'highlights':
+          return highlights.has(i);
         case 'myWinners':
           return p.winner === 'me' && (p.outcome === 'winner' || p.outcome === 'ace' || p.outcome === 'serviceWinner' || !p.outcome);
         case 'pressure':
@@ -63,10 +100,25 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
           return true;
       }
     };
-  }, [filter, r.contexts]);
+  }, [filter, highlights, r.contexts]);
 
-  const reel = useMemo(() => buildReel(match.points, { filter: keep }), [match.points, keep]);
-  const timedPoints = match.points.map((p, i) => ({ p, i })).filter(({ p, i }) => p.startT !== undefined && keep(p, i));
+  const reel = useMemo(
+    () =>
+      filter === 'highlights'
+        ? [...highlights.values()].map((h) => ({ start: h.start, end: h.end, points: [h.pointIndex] }))
+        : buildReel(match.points, { filter: keep }),
+    [filter, highlights, match.points, keep],
+  );
+  const timedPoints = useMemo(() => match.points.map((p, i) => ({ p, i })).filter(({ p, i }) => p.startT !== undefined && keep(p, i)), [match.points, keep]);
+  /** Where a jump to a point lands. A very long rally in the highlights starts near its ending. */
+  const landing = useCallback(
+    (p: Point, i: number): number => (filter === 'highlights' ? highlights.get(i)?.start : undefined) ?? Math.max(0, (p.startT as number) - LEAD_SEC),
+    [filter, highlights],
+  );
+  const jumps = useMemo(() => timedPoints.map(({ p, i }) => landing(p, i)).sort((x, y) => x - y), [timedPoints, landing]);
+  const moments = useMemo(() => buildMoments(match.points, vision.result), [match.points, vision.result]);
+  const hasShots = moments.some((m) => m.kind === 'shot');
+  const duration = Math.max(totalDuration(segments), ...match.points.map((p) => p.endT ?? 0));
 
   // Score at the current moment: the last point that ended before now.
   const lastDone = match.points.reduce((acc, p, i) => (p.endT !== undefined && p.endT <= time ? i : acc), -1);
@@ -74,30 +126,63 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
 
   useEffect(() => {
     onTime?.(time);
-    if (!skipDead || !isPlaying || reel.length === 0) return;
+    if (!skipDead || !isPlaying || dragging.current || reel.length === 0) return;
     const target = reelPosition(reel, time);
-    if (target === null) player.pause();
-    else if (target - time > 0.5) seek(target);
-  }, [time, skipDead, isPlaying, reel, player, seek, onTime]);
+    if (target === null) pause();
+    else if (target - time > 0.5) void seek(target);
+  }, [time, skipDead, isPlaying, reel, pause, seek, onTime]);
+
+  // Keep the likeliest next frame loaded, so "next" and running into the next part are instant.
+  const upcoming = predictNext({ t: time, segments, jumps, clips: reel, skipDead });
+  useEffect(() => setUpcoming(upcoming), [upcoming, setUpcoming]);
+
+  useEffect(() => applyRate(rate), [rate, applyRate]);
 
   useEffect(() => {
-    player.playbackRate = rate;
-  }, [rate, player]);
-
-  useEffect(() => {
-    onReady?.({ seek: (x) => seek(x), pause: () => player.pause() });
-  }, [onReady, seek, player]);
+    onReady?.({ seek: (x) => void seek(x), pause });
+  }, [onReady, seek, pause]);
 
   const jumpPoint = (dir: 1 | -1): void => {
-    const list = timedPoints.map(({ p }) => p.startT as number);
-    const target = dir === 1 ? list.find((s) => s > time + 0.5) : [...list].reverse().find((s) => s < time - 1.5);
-    if (target !== undefined) seek(Math.max(0, target - 0.5), { play: true });
+    const from = now();
+    const target = dir === 1 ? jumps.find((s) => s > from + 0.05) : [...jumps].reverse().find((s) => s < from - BACK_GRACE_SEC);
+    if (target !== undefined) void seek(target, { play: true });
+  };
+
+  const jumpShot = (dir: 1 | -1): void => {
+    // Measured from the contact, not from where the last jump landed just before it.
+    const shot = neighbour(moments, now() + SHOT_LEAD_SEC, dir, 'shot', isPlaying ? BACK_GRACE_SEC / 2 : 0);
+    if (shot) void seek(Math.max(0, shot.t - SHOT_LEAD_SEC));
+  };
+
+  /** Highlights are a reel to watch: choosing them starts the first one. */
+  const chooseFilter = (value: Filter): void => {
+    setFilter(value);
+    const [first] = highlights.values();
+    if (value !== 'highlights' || !first) return;
+    setSkipDead(true);
+    void seek(first.start, { play: true });
   };
 
   const step = (dir: 1 | -1): void => {
-    player.pause();
-    seek(Math.max(0, time + dir * FRAME));
+    pause();
+    void seek(Math.max(0, now() + dir * FRAME));
   };
+
+  const scrubStart = useCallback((): void => {
+    if (dragging.current) return;
+    dragging.current = true;
+    resumeAfterDrag.current = isPlaying;
+    pause();
+    setScrubbing(true);
+  }, [isPlaying, pause, setScrubbing]);
+  const scrubEnd = useCallback(
+    (x: number): void => {
+      dragging.current = false;
+      setScrubbing(false);
+      void seek(x, { play: resumeAfterDrag.current });
+    },
+    [seek, setScrubbing],
+  );
 
   const ctrl = (label: string, onPress: () => void, a11y: string) => (
     <Pressable key={a11y} accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={[styles.ctrl, { minHeight: t.minTouch, minWidth: t.minTouch, backgroundColor: t.color.surfaceAlt }]}>
@@ -114,8 +199,14 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
         onLayout={(e: LayoutChangeEvent) => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
         <View style={[StyleSheet.absoluteFill, { transform: [{ scale: zoom }] }]}>
-          <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} allowsPictureInPicture />
-          {hasVision ? <VisionOverlay matchId={match.id} time={time} width={stage.w} height={stage.h} showCourt={showCourt} /> : null}
+          {players.map((p, i) => (
+            <View key={i} nativeID={stageId(i)} style={[StyleSheet.absoluteFill, { opacity: i === active ? 1 : 0 }]}>
+              <StageVideo player={p} />
+            </View>
+          ))}
+          {vision.result ? (
+            <ReviewOverlay match={match} vision={{ result: vision.result, ball: vision.ball }} layers={layers} time={time} now={now} isPlaying={isPlaying} width={stage.w} height={stage.h} />
+          ) : null}
         </View>
         <View style={styles.overlay} pointerEvents="none">
           <Scoreboard state={scoreNow} format={match.format} names={names} compact overlay />
@@ -132,7 +223,7 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
-          onPress={() => (isPlaying ? player.pause() : player.play())}
+          onPress={() => (isPlaying ? pause() : play())}
           style={[styles.play, { backgroundColor: t.color.ball, minHeight: t.minTouch + 8 }]}
         >
           <Text style={{ ...t.fonts.display, fontSize: 18, color: t.color.onBall }}>{isPlaying ? 'Pause' : 'Play'}</Text>
@@ -140,6 +231,23 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
         {ctrl('›', () => step(1), 'Forward one frame')}
         {ctrl('⏭', () => jumpPoint(1), 'Next point')}
       </View>
+      {hasShots ? (
+        <View style={styles.row}>
+          <Button label="‹ Previous shot" size="sm" variant="secondary" onPress={() => jumpShot(-1)} style={{ flex: 1 }} />
+          <Button label="Next shot ›" size="sm" variant="secondary" onPress={() => jumpShot(1)} style={{ flex: 1 }} />
+        </View>
+      ) : null}
+
+      <Timeline
+        points={match.points}
+        comments={match.comments}
+        moments={moments}
+        duration={duration}
+        time={time}
+        onScrubStart={scrubStart}
+        onScrub={(x) => void seek(x)}
+        onScrubEnd={scrubEnd}
+      />
 
       <View style={[styles.row, { flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
         {RATES.map((x) => (
@@ -147,17 +255,21 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
         ))}
         <Chip label={zoom === 1 ? 'Zoom 2×' : zoom === 2 ? 'Zoom 3×' : 'Zoom off'} selected={zoom > 1} onPress={() => setZoom(zoom === 1 ? 2 : zoom === 2 ? 3 : 1)} />
         <Chip label="Skip dead time" selected={skipDead} onPress={() => setSkipDead(!skipDead)} />
-        {hasVision ? <Chip label="Court lines" selected={showCourt} onPress={() => setShowCourt(!showCourt)} /> : null}
+        {vision.result
+          ? LAYERS.map(({ key, label }) => <Chip key={key} label={label} selected={layers[key]} onPress={() => setLayers((l) => ({ ...l, [key]: !l[key] }))} />)
+          : null}
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4 }}>
         {FILTERS.map((f) => (
-          <Chip key={f.value} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />
+          <Chip key={f.value} label={f.label} selected={filter === f.value} onPress={() => chooseFilter(f.value)} />
         ))}
       </ScrollView>
 
       <Text style={[t.type.small, { marginVertical: 6 }]}>
-        {timedPoints.length} point{timedPoints.length === 1 ? '' : 's'} · {formatClock(reel.reduce((s, c) => s + c.end - c.start, 0))} of action
+        {filter === 'highlights' && timedPoints.length === 0
+          ? 'No highlights yet. Aces, winners, long rallies and big points show up here once they are scored with video.'
+          : `${timedPoints.length} point${timedPoints.length === 1 ? '' : 's'} · ${formatClock(reelDuration(reel))} of action`}
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {timedPoints.map(({ p, i }) => {
@@ -167,14 +279,14 @@ export function ReviewPlayer({ match, segments, startAt = 0, onTime, onReady }: 
               key={p.id}
               accessibilityRole="button"
               accessibilityLabel={`Point ${i + 1}, ${names[p.winner]} won, at ${formatClock(p.startT as number)}`}
-              onPress={() => seek(Math.max(0, (p.startT as number) - 0.5), { play: true })}
+              onPress={() => void seek(landing(p, i), { play: true })}
               style={[
                 styles.pointChip,
                 { minHeight: t.minTouch, borderColor: active ? t.color.ball : t.color.border, backgroundColor: p.winner === 'me' ? t.color.me : t.color.opp },
               ]}
             >
               <Text style={{ color: p.winner === 'me' ? t.color.onMe : t.color.onOpp, ...t.fonts.bodyBold, fontSize: 13 }}>
-                {i + 1} · {r.contexts[i]?.scoreBefore ?? ''}
+                {i + 1} · {filter === 'highlights' ? highlights.get(i)?.reasons.map((x) => REASON_LABEL[x]).join(', ') : (r.contexts[i]?.scoreBefore ?? '')}
               </Text>
             </Pressable>
           );

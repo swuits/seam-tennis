@@ -122,6 +122,8 @@ export interface Match {
   /** Share links switched off; sync never brings them back. */
   revokedTokens?: string[];
   cloudCopy?: CloudCopy;
+  /** A small copy for share links (just the points), stored as coach-<n>.mp4. Empty once removed. */
+  coachCopy?: { offset: number; duration: number }[];
   /** Epoch ms of t=0 on the recording clock; persisted so a restart mid-match keeps timestamps aligned. */
   clockStartMs?: number;
   /** Weather on court when the match started (Open-Meteo), if location was allowed. */
