@@ -3,7 +3,7 @@
     "name": "Seam",
     "slug": "seam",
     "scheme": "seam",
-    "version": "1.0.0",
+    "version": "0.10.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,6 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.seam.tennis",
       "infoPlist": {
+        "NSPhotoLibraryAddUsageDescription": "Seam saves the videos and posters you make to Photos when you ask it to.",
         "UIBackgroundModes": [
           "audio"
         ]
