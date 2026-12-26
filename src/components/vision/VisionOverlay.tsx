@@ -34,17 +34,16 @@ interface Props {
 export function VisionOverlay({ matchId, time, width, height, showCourt }: Props) {
   const t = useTheme();
   const result = useAppStore((s) => s.vision[matchId]?.result);
-  const [ball, setBall] = useState<VisionResult['ball']>([]);
+  const [loaded, setLoaded] = useState<VisionResult['ball']>([]);
+  // Small results keep their track inline; big ones load it separately.
+  const inline = result?.ball.length ? result.ball : null;
+  const ball = inline ?? loaded;
 
   useEffect(() => {
-    if (!result) return;
-    if (result.ball.length) {
-      setBall(result.ball); // already loaded (small results keep their track inline)
-      return;
-    }
+    if (!result || result.ball.length) return;
     let alive = true;
     loadBallTrack(matchId)
-      .then((b) => alive && setBall(b))
+      .then((b) => alive && setLoaded(b))
       .catch(() => undefined);
     return () => {
       alive = false;

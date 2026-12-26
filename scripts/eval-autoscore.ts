@@ -121,6 +121,45 @@ row('Aces (1/2)', `${truthStats.me.aces}–${truthStats.opp.aces}`, `${seamStats
 row('Double faults', `${truthStats.me.doubleFaults}–${truthStats.opp.doubleFaults}`, `${seamStats.me.doubleFaults}–${seamStats.opp.doubleFaults}`);
 row('1st serve in', `${pct(pctR(truthStats.me.firstServeIn))}–${pct(pctR(truthStats.opp.firstServeIn))}`, `${pct(pctR(seamStats.me.firstServeIn))}–${pct(pctR(seamStats.opp.firstServeIn))}`);
 row('Games won', `${truthStats.me.gamesWon}–${truthStats.opp.gamesWon}`, `${seamStats.me.gamesWon}–${seamStats.opp.gamesWon}`);
+const ratioRow = (label: string, pick: (s: typeof truthStats.me) => { made: number; total: number }) =>
+  row(label, `${pick(truthStats.me).made}/${pick(truthStats.me).total}–${pick(truthStats.opp).made}/${pick(truthStats.opp).total}`, `${pick(seamStats.me).made}/${pick(seamStats.me).total}–${pick(seamStats.opp).made}/${pick(seamStats.opp).total}`);
+ratioRow('1st serves in', (x) => x.firstServeIn);
+ratioRow('1st serve won', (x) => x.firstServePointsWon);
+ratioRow('2nd serve won', (x) => x.secondServePointsWon);
+ratioRow('Break pts won', (x) => x.breakPointsWon);
+ratioRow('Return pts won', (x) => x.returnPointsWon);
+
+if (result.broadcast) {
+  // Point-for-point comparison: the scoreboard gives exactly the real points, in order.
+  const n = Math.min(truth.length, predicted.length);
+  let winners = 0;
+  let serves = 0;
+  let servesKnown = 0;
+  const conf: Record<string, number> = {};
+  for (let i = 0; i < n; i++) {
+    const t = truth[i];
+    const p = predicted[i];
+    if (t.winner === p.winner) winners += 1;
+    const ts = t.doubleFault ? 'double' : t.firstIn ? 'first' : 'second';
+    if (p.serve) {
+      servesKnown += 1;
+      if (p.serve === ts) serves += 1;
+    }
+    const key = `${ts}→${p.serve ?? '?'}`;
+    conf[key] = (conf[key] ?? 0) + 1;
+  }
+  const truthAces = truth.filter((t) => t.ace).length;
+  const seamAces = predicted.filter((p) => p.outcome === 'ace').length;
+  const bothAces = truth.filter((t, i) => t.ace && predicted[i]?.outcome === 'ace').length;
+  const truthDf = truth.filter((t) => t.doubleFault).length;
+  const seamDf = predicted.filter((p) => p.outcome === 'doubleFault').length;
+  const bothDf = truth.filter((t, i) => t.doubleFault && predicted[i]?.outcome === 'doubleFault').length;
+  console.log(`\nBroadcast scoreboard: ${result.broadcast.names?.join(' / ') ?? '?'} (match ${result.broadcast.complete ? 'complete' : 'incomplete'})`);
+  console.log(`  points: ${predicted.length} of ${truth.length}; winner right on ${winners} of ${n} (${pct(winners / n)})`);
+  console.log(`  serve (first / second / double) right on ${serves} of ${servesKnown} with a reading (${pct(servesKnown ? serves / servesKnown : null)}); ${n - servesKnown} unread`);
+  console.log(`  serve confusion (truth→Seam): ${Object.entries(conf).sort().map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  console.log(`  aces: real ${truthAces}, Seam ${seamAces}, both ${bothAces}; double faults: real ${truthDf}, Seam ${seamDf}, both ${bothDf}`);
+}
 console.log(`\nWho won each game (M = player 1, O = player 2):`);
 console.log(`  actual  ${gameWinners(DEFAULT_FORMAT, firstServer, truthAsPoints).join(' | ')}`);
 console.log(`  Seam    ${gameWinners(DEFAULT_FORMAT, firstServer, predicted).join(' | ')}`);

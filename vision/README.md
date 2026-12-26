@@ -54,6 +54,13 @@ The worker reads `SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `../.env.server.l
 | Line calls | ITF geometry | Rally: singles court. Serve: the correct box from the score (in the app). "Close" means within 12 cm |
 | Speed | Hitter's feet to bounce ÷ time | Average over the flight; implausible pairings are discarded |
 
+| Scoreboard (TV) | Apple Vision text recognition + a glyph reader trained on the broadcast's own font | Finds the score box by its two stacked rows of player names, reads it once a second. Decoded against the rules of tennis in the app (`src/domain/scoreboard.ts`) |
+| Serve speeds (TV) | The stadium's radar display ("99 MPH") | One new reading per serve, so it counts faults; replays of old speeds are filtered out |
+| Commentary (TV) | Whisper (`mlx-whisper`, on-device, Apple Silicon) | Only "ace" / "double fault" calls are used, and only to confirm a point that already fits |
+
+The three TV readers run only when a video has a scoreboard; phone recordings skip them. See
+[docs/AUTOSCORE-ACCURACY.md](../docs/AUTOSCORE-ACCURACY.md) for what they achieve on a real final.
+
 Measured on a 1080p broadcast clip: ball found in 93.9% of frames, court keypoints within a few
 pixels, 4/4 real bounces kept and 1 false bounce (a racket hit) removed.
 

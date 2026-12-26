@@ -5,6 +5,7 @@
  * Court coordinates: metres from the centre of the net; x across (±5.485 doubles),
  * y along (−11.885 far baseline … +11.885 near baseline, camera end).
  */
+import { ScoreboardSample } from './scoreboard';
 import { replay } from './scoring';
 import { Match } from './types';
 
@@ -42,6 +43,8 @@ export interface VisionResult {
   court: VisionCourt | null;
   /** [t, x, y] — normalised image coords. */
   ball: [number, number, number][];
+  /** Only frames where the ball was really seen (`ball` also fills short gaps with straight lines). */
+  ballRaw?: [number, number, number][];
   bounces: VisionBounce[];
   hits: number[];
   /** Racket shots with the hitter's end (audio strikes minus bounce sounds). */
@@ -50,6 +53,16 @@ export interface VisionResult {
   /** When the main court camera was on ([start, end] seconds). Absent in older results. */
   views?: [number, number][];
   segments?: { width: number; height: number; offset: number }[];
+  /** TV scoreboard readings (broadcasts only, worker v2+). Decoded by domain/scoreboard.ts. */
+  scoreboard?: { names: [string, string]; box: number[]; samples: ScoreboardSample[] } | null;
+  /** Serve-speed display readings: [first seen, speed, previous value last seen] (worker v2+). */
+  speedboard?: { unit: 'mph' | 'kmh'; box: number[]; events: [number, number, number][] } | null;
+  /** Timed commentary transcript (broadcasts, worker v2+): used to confirm aces and double faults. */
+  commentary?: { t: number; text: string }[] | null;
+  /** Hard cuts in the video (seconds): an edited export jumps between points (worker v2+). */
+  cuts?: number[];
+  /** Length of the analysed video, seconds on the match clock (worker v2+). */
+  duration?: number;
   stats: { processingSec?: number; ballVisiblePct?: number };
 }
 

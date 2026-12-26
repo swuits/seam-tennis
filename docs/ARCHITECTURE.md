@@ -154,6 +154,31 @@ phone                              Supabase                         Mac worker
 - 60 fps video is analysed at every second frame (`engine.frame_stride`), matching the ~30 fps
   the ball and bounce models were trained on and halving the work.
 
+## v0.9 additions: scoring a TV broadcast from the screen
+
+A broadcast prints the score. Reading it beats ball tracking by a mile, so when the worker finds
+a scoreboard the app scores the match from it, and keeps ball tracking for phone recordings.
+
+| Module | Kind | What it does |
+|---|---|---|
+| `vision/seam_vision/ocr.py` | effect | Apple Vision text recognition (macOS) |
+| `vision/seam_vision/scoreboard.py` | effect | Finds the score box (two stacked rows of player names) and reads both rows once a second. Digits come from a k-NN glyph reader trained on the broadcast's own font, using frames where Vision read a token cleanly as labels |
+| `vision/seam_vision/speedboard.py` | effect | Finds the serve-speed display (a spot where 2–3 digit speeds keep changing) and reads it 4× a second. Each new value is a serve, with the window in which it was struck |
+| `vision/seam_vision/commentary.py` | effect | On-device Whisper transcript of the commentary |
+| `src/domain/scoreboard.ts` | pure | Viterbi decode of the readings over real score states (the app's scoring engine), forgiving dropped digits, ignoring other graphics, and inferring the unseen match point |
+| `src/domain/broadcast.ts` | pure | Point winners from the decode; first/second serve and double faults from the speed readings; aces confirmed by the commentary |
+| `src/domain/autoscore.ts` | pure | Uses `scoreBroadcast` first and falls back to ball tracking when there is no scoreboard |
+
+```
+video ─► scoreboard.py ─► [t, top tokens, bottom tokens, serving]…  ─┐
+      ─► speedboard.py ─► [first seen, mph, last seen before]…       ├─► broadcast.ts ─► points
+      ─► commentary.py ─► [t, "Ace down the T!"]…                    ─┘       ▲
+                                    scoreboard.ts (Viterbi over legal scores)─┘
+```
+
+Worker results are version 2 (`scoreboard`, `speedboard`, `commentary`, `duration` fields);
+older results simply lack them.
+
 ## Analytics and coaching
 
 Everything is worked out from the point list and the Seam Vision result when a screen opens.
