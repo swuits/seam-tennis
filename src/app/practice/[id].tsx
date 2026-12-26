@@ -137,7 +137,11 @@ export default function PracticeSessionScreen() {
 
       {live ? (
         <Section title="Options">
-          <ToggleRow label="Record video" hint="Review your technique afterwards" value={record} onChange={setRecord} />
+          <ToggleRow label="Record video" hint="Review your technique afterwards" value={record} onChange={(on) => {
+            // Saved before filming starts, so video recovered after a crash still lines up.
+            if (on && !session.clockStartMs) useAppStore.getState().mutateSession(session.id, (s) => ({ ...s, clockStartMs }));
+            setRecord(on);
+          }} />
           <ToggleRow label="Voice: in / out" value={settings.voiceCommands} onChange={(v) => useAppStore.getState().setSettings({ voiceCommands: v })} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
             {DRILL_TEMPLATES.filter((tpl) => !session.drills.some((d) => d.name === tpl.name))

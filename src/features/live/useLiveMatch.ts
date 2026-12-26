@@ -3,7 +3,8 @@
  * voice commands, sounds and haptics. The screen itself only renders.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DetectedPoint, LivePointDetector } from '@/domain/detection/points';
+import { LivePointDetector } from '@/domain/detection/points';
+import { answer, ask, dropReplayed, EMPTY_QUEUE, isDoubleTap, needsReminder, PromptQueue, Question, remind } from '@/domain/detection/promptQueue';
 import { replay } from '@/domain/scoring';
 import { pointSound } from '@/domain/sounds';
 import { scoreCall } from '@/domain/speech';
@@ -24,14 +25,28 @@ export function useLiveMatch(matchId: string, recording: boolean) {
   const match = useAppStore((s) => s.matches[matchId]);
   const settings = useAppStore((s) => s.settings);
   const store = useAppStore;
-  const [pending, setPending] = useState<DetectedPoint | null>(null);
+  // Questions waiting for an answer. The ref is what callbacks read: a double tap or a voice command
+  // can arrive before React has re-rendered.
+  const queue = useRef<PromptQueue>(EMPTY_QUEUE);
+  const [waiting, setWaiting] = useState<readonly Question[]>([]);
+  const setQueue = useCallback((next: PromptQueue) => {
+    queue.current = next;
+    setWaiting(next.waiting);
+  }, []);
   const [inRally, setInRally] = useState(false);
   const [level, setLevel] = useState(0);
-  const [secondServe, setSecondServe] = useState(false);
+  // The fault called for the rally being played. It moves onto the question when that rally ends.
+  const [secondServe, showSecondServe] = useState(false);
+  const faultCalled = useRef(false);
+  const setSecondServe = useCallback((on: boolean) => {
+    faultCalled.current = on;
+    showSecondServe(on);
+  }, []);
   const detector = useRef(new LivePointDetector());
 
   // Stable recording clock (persisted on the match so a restart keeps timestamps aligned).
-  const clockStartMs = useMemo(() => match?.clockStartMs ?? Date.now(), [match?.clockStartMs]);
+  const [openedAt] = useState(() => Date.now());
+  const clockStartMs = match?.clockStartMs ?? openedAt;
   useEffect(() => {
     if (match && match.clockStartMs === undefined) {
       store.getState().mutateMatch(matchId, (m) => ({ ...m, clockStartMs }));
@@ -52,26 +67,28 @@ export function useLiveMatch(matchId: string, recording: boolean) {
   }, [matchId, names, store]);
 
   const scorePoint = useCallback(
-    (winner: Side, details: PointDetails = {}, detected?: DetectedPoint | null) => {
+    (winner: Side, details: PointDetails = {}, by: 'tap' | 'voice' = 'tap') => {
       const m = store.getState().matches[matchId];
-      if (!m) return;
+      // Answering a question puts the next buttons under the same finger: one tap, one point.
+      if (!m || (by === 'tap' && isDoubleTap(queue.current, Date.now()))) return;
       const prevEnd = [...m.points].reverse().find((p) => p.endT !== undefined)?.endT ?? 0;
       let timing: Pick<Point, 'startT' | 'endT' | 'autoDetected' | 'rallyLength'> = {};
-      const source = detected ?? pending;
+      const source = queue.current.waiting[0];
       if (source) {
         timing = { startT: source.startT, endT: source.endT, autoDetected: true, rallyLength: source.rallyEstimate };
       } else if (recording) {
         const endT = Math.max(0, now() - TAP_DELAY_SECONDS);
         timing = { startT: Math.max(prevEnd, endT - TAP_POINT_SECONDS), endT };
       }
-      const serve: ServeResult | undefined = details.serve ?? (secondServe ? (details.outcome === 'doubleFault' ? 'double' : 'second') : undefined);
+      const serve: ServeResult | undefined = details.serve ?? ((source ? source.secondServe : faultCalled.current) ? (details.outcome === 'doubleFault' ? 'double' : 'second') : undefined);
       store.getState().addPoint(matchId, { winner, ...details, serve, ...timing });
-      setPending(null);
-      setSecondServe(false);
-      detector.current.reset();
+      if (source) setQueue(answer(queue.current, Date.now()));
+      // Scored without waiting to be asked: don't ask about that rally as well.
+      else detector.current.reset();
+      if (!source) setSecondServe(false);
       announce();
     },
-    [matchId, pending, recording, now, secondServe, announce, store],
+    [matchId, recording, now, announce, store, setQueue, setSecondServe],
   );
 
   const undo = useCallback(() => {
@@ -93,10 +110,19 @@ export function useLiveMatch(matchId: string, recording: boolean) {
   useEffect(() => {
     if (!settings.autoDetectPoints || !recording) return;
     const id = setInterval(() => {
+      if (needsReminder(queue.current, Date.now())) {
+        queue.current = remind(queue.current);
+        buzz('warning');
+        playSound('ask');
+        announceScore('Who won the point?');
+      }
       detector.current.tick(now()).forEach((e) => {
         if (e.type !== 'pointEnd') return;
+        const m = store.getState().matches[matchId];
+        if (!m || replay(m.format, m.firstServer, m.points).state.winner) return;
         setInRally(false);
-        setPending(e.point);
+        setQueue(ask(queue.current, { ...e.point, secondServe: faultCalled.current }, Date.now()));
+        setSecondServe(false);
         buzz('select');
         playSound('ask');
         announceScore('Point. Who won?');
@@ -104,7 +130,12 @@ export function useLiveMatch(matchId: string, recording: boolean) {
       setInRally(detector.current.inRally);
     }, 250);
     return () => clearInterval(id);
-  }, [settings.autoDetectPoints, recording, now]);
+  }, [settings.autoDetectPoints, recording, now, matchId, store, setQueue, setSecondServe]);
+
+  const dismissPending = useCallback((by: 'tap' | 'voice' = 'tap') => {
+    if (by === 'tap' && isDoubleTap(queue.current, Date.now())) return;
+    if (queue.current.waiting.length > 0) setQueue(answer(queue.current, Date.now()));
+  }, [setQueue]);
 
   // Voice commands.
   const onTranscript = useCallback(
@@ -113,7 +144,7 @@ export function useLiveMatch(matchId: string, recording: boolean) {
       if (!cmd) return;
       switch (cmd.type) {
         case 'point':
-          scorePoint(cmd.winner, cmd.outcome ? { outcome: cmd.outcome } : {});
+          scorePoint(cmd.winner, cmd.outcome ? { outcome: cmd.outcome } : {}, 'voice');
           break;
         case 'undo':
           undo();
@@ -122,7 +153,12 @@ export function useLiveMatch(matchId: string, recording: boolean) {
           setSecondServe(true);
           playSound('fault');
           break;
+        case 'notAPoint':
+          dismissPending('voice');
+          break;
         case 'let':
+          // A let is replayed: that rally doesn't count.
+          setQueue(dropReplayed(queue.current, now(), Date.now()));
           playSound('let');
           setSecondServe(false);
           break;
@@ -130,7 +166,7 @@ export function useLiveMatch(matchId: string, recording: boolean) {
           break;
       }
     },
-    [names, scorePoint, undo],
+    [names, scorePoint, undo, dismissPending, matchId, store, now, setQueue, setSecondServe],
   );
   const voice = useVoiceCommands(settings.voiceCommands && match?.status === 'live', onTranscript);
 
@@ -140,11 +176,11 @@ export function useLiveMatch(matchId: string, recording: boolean) {
     match,
     result,
     names,
-    pending,
-    dismissPending: () => {
-      setPending(null);
-      detector.current.reset();
-    },
+    /** The question on screen, and how many are waiting in all. */
+    pending: waiting[0] ?? null,
+    waitingCount: waiting.length,
+    dismissPending,
+    now,
     inRally,
     level,
     setLevel,

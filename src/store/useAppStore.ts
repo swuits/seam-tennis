@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import * as ops from '@/domain/matchOps';
 import { addAttempt, drillFromTemplate, DrillTemplate, undoAttempt } from '@/domain/practice';
+import { CaptureQuality } from '@/domain/capture/quality';
 import { duplicateOpponents, losesWork, mergeMatch, mergeOpponent, mergeSession, sameJson } from '@/domain/merge';
 import { EMPTY_PLAYER, parsePlayer, PlayerProfile } from '@/domain/player';
 import { DEFAULT_GOALS, Goals, Match, Opponent, PracticeSession, Point, VideoSegment, Comment } from '@/domain/types';
@@ -58,6 +59,10 @@ export interface Settings {
   /** Log weather and wind on court when a match starts (uses location once). */
   logWeather: boolean;
   onboarded: boolean;
+  /** Frame rate and size to record at. Steps down by itself when the phone can't keep up. */
+  captureQuality: CaptureQuality;
+  /** Turn the screen black while filming, after a few seconds without a touch. */
+  blackScreen: boolean;
   /** Back up and upload video only on Wi-Fi: an hour of video is over 1 GB. */
   wifiOnlyUploads: boolean;
   /** The surface the app is painted in until a match says otherwise. Unset: your last match's. */
@@ -80,6 +85,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAnalyse: true,
   logWeather: true,
   onboarded: false,
+  captureQuality: 'standard',
+  blackScreen: false,
   wifiOnlyUploads: true,
 };
 

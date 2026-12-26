@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -7,16 +7,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCourtSurface } from '@/components/court/useCourtSurface';
 import { PointPrompt } from '@/components/match/PointPrompt';
 import { ScoringPad } from '@/components/match/ScoringPad';
+import { BlackScreen } from '@/components/recorder/BlackScreen';
 import { Recorder } from '@/components/recorder/Recorder';
 import { Button } from '@/components/ui/Button';
 import { HoldButton } from '@/components/ui/HoldButton';
 import { PulseDot } from '@/components/ui/Motion';
 import { Em } from '@/components/ui/Type';
+import { HealthNotice, shouldDim } from '@/domain/capture/health';
+import { LoopStatus } from '@/domain/capture/recordingLoop';
+import { scoreAfter } from '@/domain/detection/promptQueue';
 import { liveScoreProps } from '@/domain/liveScore';
 import { ballChangePoints, UMPIRE } from '@/domain/lore';
 import { buzz } from '@/lib/feedback';
 import { liveScore } from '@/lib/live/scoreActivity';
 import { playSound } from '@/lib/sounds';
+import { flushRecording } from '@/lib/video/activeRecordings';
+import { usePhoneState } from '@/lib/video/usePhoneState';
+import { useScreenRest } from '@/lib/video/useScreenRest';
 import { sheetIn, sheetOut } from '@/theme/motion';
 import { CourtSurface } from '@/theme/tokens';
 import { useLiveMatch } from '@/features/live/useLiveMatch';
@@ -40,6 +47,11 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
   const [recordVideo] = useState(record !== '0');
   const [recording, setRecording] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [capture, setCapture] = useState<LoopStatus>('idle');
+  const [ending, setEnding] = useState(false);
+  const [notice, setNotice] = useState<HealthNotice | null>(null);
+  const [knocked, setKnocked] = useState(false);
+  const phone = usePhoneState();
   const live = useLiveMatch(id, recording);
   const { width, height } = useWindowDimensions();
   const landscape = width > height && width > 700;
@@ -58,6 +70,14 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
       return () => clearTimeout(timer);
     }
   }, [newBalls, pointCount]);
+
+  // The screen may go black while filming, but never while something needs the player.
+  const screen = useScreenRest({
+    blackScreen: live.settings.blackScreen,
+    needsRest: shouldDim(phone),
+    capturing: recordVideo && recording && !isOver && !ending && capture === 'recording',
+    needsPlayer: live.pending !== null || knocked || notice?.level === 'warning' || error !== null,
+  });
 
   // Live score on the Lock Screen / Dynamic Island (iOS), kept in step with every point.
   const activityStarted = useRef(false);
@@ -89,13 +109,22 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
   const state = result.state;
   const finished = Boolean(state.winner);
 
-  const finish = (): void => {
+  const finish = async (): Promise<void> => {
+    if (ending) return;
+    setEnding(true);
+    // Finish only once the last part is saved: auto-scoring starts as soon as a match is finished.
+    // If the camera is stuck, recovery picks the part up later.
+    await flushRecording(match.id);
     setRecording(false);
     liveScore.end(liveScoreProps(match));
     useAppStore.getState().mutateMatch(match.id, (m) => ({ ...m, status: m.status === 'live' && !state.winner ? 'abandoned' : 'finished', updatedAt: new Date().toISOString() }));
-    // Give the recorder a moment to flush the last segment.
-    setTimeout(() => router.replace(`/match/${match.id}`), 600);
+    router.replace(`/match/${match.id}`);
   };
+
+  // Only say "Rec" while video is really being captured.
+  const on = recording && !finished;
+  const capturing = on && !ending && (!recordVideo || capture === 'recording');
+  const statusText = ending ? 'Saving…' : !on ? 'Paused' : !capturing ? (capture === 'idle' ? 'Starting…' : 'Reconnecting camera…') : live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening';
 
   const voiceLabel = {
     off: null,
@@ -117,6 +146,13 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
       onStrike={live.onStrike}
       onLevel={live.setLevel}
       onError={setError}
+      onNotice={setNotice}
+      onKnocked={setKnocked}
+      checkFraming={pointCount === 0 ? 'setup' : 'watch'}
+      onStatus={(s) => {
+        setCapture(s);
+        if (s === 'recording') setError(null);
+      }}
       style={landscape ? { flex: 1 } : { height: Math.min(240, height * 0.24), minHeight: 0 }}
     />
   );
@@ -137,7 +173,16 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
       />
       {live.pending && !finished ? (
         <View style={styles.sheet}>
-          <PointPrompt detected={live.pending} names={names} onWinner={(s) => live.scorePoint(s, {}, live.pending)} onDismiss={live.dismissPending} />
+          <PointPrompt
+            key={live.pending.startT}
+            detected={live.pending}
+            waiting={live.waitingCount}
+            secondsAgo={Math.max(0, live.now() - live.pending.endT)}
+            names={names}
+            after={{ me: scoreAfter(state, match.format, 'me'), opp: scoreAfter(state, match.format, 'opp') }}
+            onWinner={(s) => live.scorePoint(s)}
+            onDismiss={() => live.dismissPending()}
+          />
         </View>
       ) : finished ? (
         <Animated.View entering={sheetIn} exiting={sheetOut} style={[styles.sheet, styles.done, { backgroundColor: t.color.surface, borderColor: t.color.outline, borderWidth: t.isHighContrast ? 2 : 0 }]}>
@@ -160,12 +205,14 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: t.color.bg }}>
+    <View style={{ flex: 1, backgroundColor: t.color.bg }}>
+    <Stack.Screen options={{ autoHideHomeIndicator: screen.black }} />
+    <SafeAreaView style={{ flex: 1 }} onTouchStart={screen.wake}>
       <View style={styles.topBar}>
         <HoldButton label="Hold to end" a11yLabel="End match" testID="end-match" onConfirm={finish} style={styles.hold} />
-        <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={recording ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : 'Paused'}>
-          <PulseDot color={recording && !finished ? t.color.recording : t.color.textMuted} active={recording && !finished} />
-          <Text style={[t.type.label, { color: t.color.text }]}>{recording && !finished ? (live.inRally ? 'Rally…' : recordVideo ? 'Rec' : 'Listening') : 'Paused'}</Text>
+        <View style={styles.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={capturing ? (live.inRally ? 'Recording, rally in progress' : 'Recording') : statusText}>
+          <PulseDot color={capturing ? t.color.recording : t.color.textMuted} active={capturing} />
+          <Text style={[t.type.label, { color: t.color.text }]}>{statusText}</Text>
           {live.settings.autoDetectPoints && recording ? (
             <View style={[styles.level, { backgroundColor: t.color.surfaceAlt }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View style={{ width: `${Math.round(live.level * 100)}%`, height: '100%', backgroundColor: t.color.ball }} />
@@ -175,6 +222,7 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={recording ? 'Pause recording' : 'Resume recording'}
+          disabled={ending}
           onPress={() => setRecording((r) => !r)}
           style={[styles.topBtn, { minHeight: t.minTouch }]}
         >
@@ -183,20 +231,46 @@ function LiveCourt({ id, record, surface }: { id: string; record?: string; surfa
       </View>
 
       {error ? <Text style={[t.type.small, { color: t.color.danger, paddingHorizontal: 16 }]}>{error}</Text> : null}
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={[t.type.small, { color: notice.level === 'warning' ? t.color.danger : t.color.textMuted, paddingHorizontal: 16 }]}>
+          {notice.text}
+        </Text>
+      ) : null}
       {voiceLabel ? <Text style={[t.type.small, { paddingHorizontal: 16 }]}>{voiceLabel}</Text> : null}
       {live.secondServe ? <Text style={[t.type.label, { color: t.color.danger, paddingHorizontal: 16 }]}>Second serve</Text> : null}
 
       <View style={[styles.body, landscape ? { flexDirection: 'row' } : null]}>
-        {recordVideo ? <View style={landscape ? { flex: 1.3 } : null}>{camera}</View> : <View style={{ display: 'none' }}>{camera}</View>}
+        {recordVideo ? (
+          <View style={landscape ? { flex: 1.3 } : null}>
+            {camera}
+            {capturing ? (
+              <Pressable
+                testID="go-black"
+                accessibilityRole="button"
+                accessibilityLabel="Turn the screen black and keep recording"
+                onPress={screen.goBlack}
+                style={[styles.black, { minHeight: t.minTouch }]}
+              >
+                <Text style={{ ...t.fonts.bodyBold, fontSize: 13, color: '#FFFFFF' }}>Black screen</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <View style={{ display: 'none' }}>{camera}</View>
+        )}
         <View style={{ flex: 1 }}>{controls}</View>
       </View>
     </SafeAreaView>
+    {screen.black ? <BlackScreen onWake={screen.wake} /> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   topBtn: { paddingHorizontal: 14, justifyContent: 'center' },
+  // Over live video, like the lens button in the other corner, so fixed colours.
+  black: { position: 'absolute', top: 8, left: 8, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   hold: { minHeight: 40, paddingHorizontal: 16 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   level: { width: 48, height: 6, borderRadius: 3, overflow: 'hidden' },

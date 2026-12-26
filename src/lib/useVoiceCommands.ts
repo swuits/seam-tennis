@@ -42,7 +42,7 @@ export function loadRecognizer(): RecognitionModule | null {
   return cached;
 }
 
-const CONTEXT_WORDS = ['my point', 'their point', 'fault', 'double fault', 'ace', 'winner', 'unforced', 'undo', 'let', 'score', 'in', 'out'];
+const CONTEXT_WORDS = ['my point', 'their point', 'not a point', 'fault', 'double fault', 'ace', 'winner', 'unforced', 'undo', 'let', 'score', 'in', 'out'];
 
 export function useVoiceCommands(enabled: boolean, onTranscript: (text: string) => void): VoiceState {
   const [status, setStatus] = useState<VoiceStatus>('off');

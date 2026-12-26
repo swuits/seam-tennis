@@ -12,6 +12,7 @@ import { AuthProvider } from "@/lib/auth";
 import { browserMovesPages, installPageMotion } from "@/lib/pageMotion";
 import { prepareSounds } from "@/lib/sounds";
 import { AutoSync } from "@/features/sync/AutoSync";
+import { RecordingRecovery } from "@/features/live/RecordingRecovery";
 import { useAppStore } from "@/store/useAppStore";
 import { ThemeProvider, useTheme } from "@/theme";
 import { fontFiles } from "@/theme/tokens";
@@ -156,6 +157,7 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <AutoSync />
+          <RecordingRecovery />
           <Launch ready={ready}>{ready ? <Navigator /> : null}</Launch>
         </AuthProvider>
       </ThemeProvider>

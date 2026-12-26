@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip, Field, Segmented, ToggleRow } from '@/components/ui/Controls';
 import { FormatPicker, SurfacePicker } from '@/components/match/MatchSetup';
 import { Screen, Section } from '@/components/ui/Screen';
+import { QUALITY, QUALITY_ORDER, bytesPerHour } from '@/domain/capture/quality';
 import { recorderCapabilities } from '@/components/recorder/Recorder';
 import { Em } from '@/components/ui/Type';
 import { Surface } from '@/domain/lore';
@@ -32,6 +33,10 @@ export default function NewMatch() {
   const [surface, setSurface] = useState<Surface | undefined>(() => useAppStore.getState().settings.court);
   const [location, setLocation] = useState('');
   const [error, setError] = useState<string | undefined>();
+
+  const qualities = useMemo(() => recorderCapabilities.qualities(), []);
+  // A choice made on another phone may be more than this camera can do.
+  const quality = qualities.includes(settings.captureQuality) ? settings.captureQuality : (qualities.filter((q) => QUALITY_ORDER.indexOf(q) < QUALITY_ORDER.indexOf(settings.captureQuality)).pop() ?? qualities[0]);
 
   const recent = useMemo(() => Object.values(opponents).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6), [opponents]);
 
@@ -103,10 +108,31 @@ export default function NewMatch() {
       <Section title="Recording">
         <ToggleRow
           label="Record video"
-          hint="Saved in 1-minute pieces so nothing is lost if the app closes"
+          hint="Saved every minute or less, so nothing is lost if the app closes"
           value={record}
           onChange={setRecord}
         />
+        {record && qualities.length > 1 ? (
+          <View style={{ marginVertical: 12 }}>
+            <Text style={[t.type.label, { marginBottom: 8 }]}>Video quality</Text>
+            <View role="group" accessibilityLabel="Video quality" style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+              {qualities.map((q) => (
+                <Chip key={q} label={QUALITY[q].label} selected={q === quality} onPress={() => setSettings({ captureQuality: q })} />
+              ))}
+            </View>
+            <Text style={t.type.small}>
+              {QUALITY[quality].hint}. About {(bytesPerHour(quality) / 1e9).toFixed(1)} GB an hour.
+            </Text>
+          </View>
+        ) : null}
+        {record ? (
+          <ToggleRow
+            label="Black screen while recording"
+            hint="Goes black after 15 seconds to save battery and heat. Tap to wake it"
+            value={settings.blackScreen}
+            onChange={(v) => setSettings({ blackScreen: v })}
+          />
+        ) : null}
         <ToggleRow
           label="Detect when points end"
           hint={
@@ -125,7 +151,7 @@ export default function NewMatch() {
       <Field label="Court / location (optional)" value={location} onChangeText={setLocation} placeholder="e.g. Riverside courts" />
 
       <Text style={[t.type.small, { marginBottom: 12 }]}>
-        Tip: lean the phone on the fence behind the baseline, landscape, with the whole court in view. You can also skip tapping entirely: after the match, Seam Vision can score it from the video.
+        Tip: fix the phone to the fence behind the baseline, as high as you can and sideways. Seam tells you when the whole court is in view. You can also skip tapping entirely: after the match, Seam Vision can score it from the video.
       </Text>
       <Button testID="begin-match" label="Start match" size="lg" onPress={start} />
     </Screen>
