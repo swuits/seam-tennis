@@ -42,14 +42,15 @@ test.describe('keep-ups, the game on Home', () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
       await page.setViewportSize(viewport);
       await openAsPlayer(page, '/');
-      await page.waitForTimeout(2600); // the opening, and the ball's hello
-      const box = (await page.getByTestId('keep-ups').boundingBox())!;
-      const ball = (await page.getByTestId('keep-ups').locator('svg').boundingBox())!;
-      const words = (await page.getByTestId('keep-ups').getByText('Tap the ball').boundingBox())!;
-      const gap = box.y + box.height - (ball.y + ball.height);
-      expect(gap).toBeGreaterThan(3);
-      expect(gap).toBeLessThan(12);
-      expect(words.y + words.height).toBeLessThanOrEqual(ball.y + 1);
+      // All in one instant, whether that is before or after its small hello hop.
+      const measure = () =>
+        page.getByTestId('keep-ups').evaluate((zone) => {
+          const ball = zone.querySelector('svg')!.getBoundingClientRect();
+          const words = [...zone.querySelectorAll('div')].filter((d) => d.textContent === 'Tap the ball').pop()!.getBoundingClientRect();
+          const aboveNet = zone.getBoundingClientRect().bottom - ball.bottom;
+          return { onTheNet: aboveNet > 3 && aboveNet < 8, clearOfWords: words.bottom <= ball.top + 1 };
+        });
+      await expect.poll(measure).toEqual({ onTheNet: true, clearOfWords: true });
     }
   });
 
