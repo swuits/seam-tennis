@@ -53,15 +53,18 @@ truth.forEach((x) => {
         return;
       }
       count.shots += 1;
-      if ((at % 2 === 0 ? x.server : otherSide(x.server)) === s.by) count.rightPlayer += 1;
+      // Players take turns from the latest serve on: after a fault the server hits twice in a row.
+      const serveAt = refs.slice(0, at + 1).reduce((last, q, i) => (q.serve ? i : last), 0);
+      if (((at - serveAt) % 2 === 0 ? x.server : otherSide(x.server)) === s.by) count.rightPlayer += 1;
       if (s.kmh && (s.kind === 'serve') === refs[at].serve) ratios[s.kind].push(s.kmh / (refs[at].mph * KMH));
     });
     const heard = r.rallyLengths[x.index];
     if (heard) {
+      const length = refs.length - refs.reduce((last, q, i) => (q.serve ? i : last), 0); // from the serve that was played
       count.rally += 1;
-      if (Math.abs(heard - refs.length) <= 1) count.rallyWithin1 += 1;
-      if (Math.abs(3 - refs.length) <= 1) count.always3 += 1;
-      if (Math.abs(mine.length - refs.length) <= 1) count.bouncesWithin1 += 1;
+      if (Math.abs(heard - length) <= 1) count.rallyWithin1 += 1;
+      if (Math.abs(3 - length) <= 1) count.always3 += 1;
+      if (Math.abs(mine.length - length) <= 1) count.bouncesWithin1 += 1;
     }
   }
 });

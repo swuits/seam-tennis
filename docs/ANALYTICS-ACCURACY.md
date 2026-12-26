@@ -14,9 +14,9 @@ no professional benchmark is in the app or this repository.
 | Does Seam invent patterns? | 400 simulated matches between two equal players with no patterns | Fewer than 15% got any "clear" takeaway, counting every rule except double faults (enforced by a test) |
 | Does it invent trends? | 500 simulated players whose level never changes, only their opponents | Fewer than 12% are told a number is moving (enforced by a test). A perfect 95% test would say so 5% of the time |
 | Does the clutch line overclaim? | 5,310 real player-matches | It makes a claim in 6% of them; the old version did in 63% |
-| Are shots given to the right player? | One club match filmed from behind the baseline: 65 points, server and end checked by eye for each | 180 of 202 shots (89%). The player at each end was settled by 40 serves to 6 |
-| Does it guess on bad footage? | The same match with bounce positions shuffled, 300 times | It claimed to know the ends 1% of the time |
-| Are bounces in the right place? | The same match against another tracker's court map | Typical gap 0.5 m in rallies, 0.8 m on serves; serve direction agreed 13 of 14 times |
+| Are shots given to the right player? | One full club match filmed from behind the baseline: 131 points, server and end checked by eye for each | 506 of 556 shots (91%). The player at each end was settled by 79 serves to 14 |
+| Does it guess on bad footage? | The first 65 points of that match with bounce positions shuffled, 300 times | It claimed to know the ends 1% of the time |
+| Are bounces in the right place? | The same 65 points against another tracker's court map | Typical gap 0.5 m in rallies, 0.8 m on serves; serve direction agreed 13 of 14 times |
 
 Matches that couldn't be compared were left out of the first row: 279 without full point codes and
 333 that were retired or didn't fit a standard format.
@@ -30,15 +30,15 @@ Matches that couldn't be compared were left out of the first row: 279 without fu
 - **The phone test is one match, and partly another app's word.** Server, end and side were checked by
   eye. Which player hit each rally ball, positions, speeds and rally lengths were compared with
   another tracker's overlay, which makes mistakes too. The first 30 points were used to fix the
-  serve finder, so they flatter it a little; the other 35 were not.
+  serve finder; on the 100 whole points after them it got 399 of 441 shots right (90%).
 - **About a third of the "bounces" were not bounces:** the toss, a ball in the air, the next court.
   Impossible ones are dropped, and the serve is the first ball to land in the right box. A serve was
-  found in 48 of 65 points, so serve counts from video run low.
+  found in 99 of 131 points, so serve counts from video run low.
 - **One serve speed means little.** The typical speed was about right (9% below the other tracker's),
-  but single serves ranged from 38% under to 36% over. So Seam shows the middle of at least eight,
+  but single serves ranged from 38% under to 21% over (the middle 80% of them). So Seam shows the middle of at least eight,
   to the nearest 5 km/h, and no "fastest serve".
 - **Rally lengths from sound are estimates.** On the phone recording they were within one shot of the
-  other tracker 49 times in 62; always guessing three gets 34. On a broadcast they were right only
+  other tracker 85 times in 126; always guessing three gets 57. On a broadcast they were right only
   33 times in 119, worse than guessing (58). The app labels them as estimates and gives no advice
   from them.
 - **Serve speed is an average from racket to bounce.** Radar reads the speed off the racket. By a drag
